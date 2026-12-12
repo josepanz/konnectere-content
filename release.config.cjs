@@ -7,7 +7,14 @@ module.exports = {
     { name: 'develop', prerelease: 'beta', channel: 'beta' },
   ],
   plugins: [
-    ['@semantic-release/commit-analyzer', { preset: 'conventionalcommits' }],
+    [
+      '@semantic-release/commit-analyzer',
+      {
+        preset: 'conventionalcommits',
+        // `chore(mfe): <paquete> <versión>` (mfe-bump, ADR 0011) cambia lo que se despliega: libera un patch.
+        releaseRules: [{ type: 'chore', scope: 'mfe', release: 'patch' }],
+      },
+    ],
     ['@semantic-release/release-notes-generator', { preset: 'conventionalcommits' }],
     ['@semantic-release/changelog', { changelogFile: 'CHANGELOG.md' }],
     '@semantic-release/npm',

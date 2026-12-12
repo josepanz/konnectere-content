@@ -41,7 +41,11 @@ updates:
     labels: [dependencies]
     commit-message:
       prefix: 'ci(deps)'
+    # Los majors de actions van en un solo PR por repo (sin auto-merge: lo revisa una persona);
+    # minor/patch van aparte y sí se auto-mergean. Dependabot asigna cada dependencia al primer grupo que calza.
     groups:
+      actions-major:
+        update-types: [major]
       actions-minor-patch:
         update-types: [minor, patch]
 
