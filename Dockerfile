@@ -1,6 +1,9 @@
 # syntax=docker/dockerfile:1.7
-# konnectere:keep (WITH_FCM: firebase-admin opcional)
-# Plantilla Konnectere: BFF NestJS. Reemplazar <mod> por el id del módulo (auth, admin, crm).
+# konnectere:keep (WITH_FCM: firebase-admin opcional; target `migrate`: imagen de migraciones de Prisma)
+# Plantilla Konnectere: BFF NestJS con Prisma. Dos targets:
+#   runtime (por defecto, última etapa): sólo lo necesario para ejecutar la app; SIN la CLI de Prisma.
+#   migrate: CLI de Prisma + prisma/ + prisma.config.ts; su comando es `prisma migrate deploy` (se ejecuta como Job).
+#     docker build --target migrate -t konnectere-content-migrate:<v> .
 ARG NODE_VERSION=24
 ARG PNPM_VERSION=12.29.0
 ARG MODULE_ID=content
@@ -14,7 +17,7 @@ ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN corepack enable && corepack prepare pnpm@${PNPM_VERSION} --activate
 WORKDIR /app
 
-# --- deps ---
+# --- deps: descarga el store completo desde el lockfile (cacheable) ---
 FROM base AS deps
 COPY pnpm-lock.yaml pnpm-workspace.yaml* .npmrc* ./
 RUN --mount=type=secret,id=npm_token \
@@ -24,7 +27,7 @@ RUN --mount=type=secret,id=npm_token \
     fi; \
     pnpm fetch
 
-# --- build ---
+# --- build: compila TypeScript y genera el cliente de Prisma (sólo descarta lo que no pasa al runtime) ---
 FROM deps AS build
 COPY . .
 RUN --mount=type=secret,id=npm_token \
@@ -32,30 +35,69 @@ RUN --mount=type=secret,id=npm_token \
     if [ -f /run/secrets/npm_token ]; then \
       echo "//npm.pkg.github.com/:_authToken=$(cat /run/secrets/npm_token)" >> /root/.npmrc; \
     fi; \
-    pnpm install --frozen-lockfile --offline \
+    pnpm install --frozen-lockfile --prefer-offline \
     && (test ! -f prisma/schema.prisma || pnpm exec prisma generate) \
     && pnpm build
-# Archivos opcionales del runtime (Prisma). Se juntan en /app/.runtime sólo si existen, así el COPY final
-# no falla en BFFs sin Prisma y no hay que descomentar nada.
-RUN mkdir -p /app/.runtime \
-    && for f in prisma prisma.config.ts; do [ ! -e "$f" ] || cp -R "$f" /app/.runtime/; done
 
-# --- prune: sólo dependencias de producción ---
-FROM build AS prod-deps
+# --- prod-deps: instalación limpia (desde `base`, NO desde `deps`: `pnpm fetch` deja ~900 paquetes en node_modules/.pnpm que
+# `install --prod` desvincula pero no borra) sólo con dependencias de producción (la CLI de Prisma es devDependency) ---
+FROM base AS prod-deps
 ARG WITH_FCM
-RUN if [ "$WITH_FCM" = "true" ]; then pnpm prune --prod; else pnpm prune --prod --no-optional; fi
+COPY pnpm-lock.yaml pnpm-workspace.yaml* .npmrc* package.json ./
+RUN --mount=type=secret,id=npm_token \
+    --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    if [ -f /run/secrets/npm_token ]; then \
+      echo "//npm.pkg.github.com/:_authToken=$(cat /run/secrets/npm_token)" >> /root/.npmrc; \
+    fi; \
+    if [ "$WITH_FCM" = "true" ]; then opt=""; else opt="--no-optional"; fi; \
+    pnpm install --frozen-lockfile --prod --ignore-scripts $opt \
+    # El cliente generado importa sólo el compilador de consultas de PostgreSQL: se descartan los de otros motores.
+    && find node_modules/.pnpm -path '*/@prisma/client/runtime/*' \
+         \( -name '*.sqlite.*' -o -name '*.mysql.*' -o -name '*.sqlserver.*' -o -name '*.cockroachdb.*' \) -delete \
+    && find node_modules/.pnpm -name '*.map' -delete
 
-# --- runtime ---
-FROM node:${NODE_VERSION}-alpine AS runtime
+# --- migrate-deps: sólo la CLI de Prisma y su cierre de dependencias. Parte de `base` por la misma razón y reusa las versiones
+# del lockfile (el manifiesto es otro, así que no puede ser --frozen-lockfile) ---
+FROM base AS migrate-deps
+COPY pnpm-lock.yaml pnpm-workspace.yaml* .npmrc* package.json ./
+RUN --mount=type=secret,id=npm_token \
+    --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    if [ -f /run/secrets/npm_token ]; then \
+      echo "//npm.pkg.github.com/:_authToken=$(cat /run/secrets/npm_token)" >> /root/.npmrc; \
+    fi; \
+    node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));const v=p.devDependencies.prisma;\
+fs.writeFileSync('package.json',JSON.stringify({name:'migrate',version:'0.0.0',private:true,type:'module',dependencies:{prisma:v}}))" \
+    && pnpm install --no-frozen-lockfile --prod \
+    && find node_modules/.pnpm -name '*.map' -delete
+
+# --- rootfs: Node + tini sin npm, corepack ni yarn (no se usan en runtime); se aplana en una sola capa ---
+FROM node:${NODE_VERSION}-alpine AS rootfs
+RUN apk add --no-cache tini \
+    && rm -rf /usr/local/lib/node_modules /usr/local/include /usr/local/bin/npm /usr/local/bin/npx \
+              /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* /tmp/* /var/cache/apk/*
+
+FROM scratch AS runtime-base
+COPY --from=rootfs / /
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+WORKDIR /app
+
+# --- migrate: `prisma migrate deploy` (idempotente). DATABASE_URL llega por entorno (Secret en k8s). ---
+FROM runtime-base AS migrate
+ENV NODE_ENV=production CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=1
+COPY --from=migrate-deps --chown=node:node /app/node_modules ./node_modules
+COPY --chown=node:node prisma ./prisma
+COPY --chown=node:node prisma.config.ts ./
+USER node
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["node_modules/.bin/prisma", "migrate", "deploy"]
+
+# --- runtime: la app. No migra al arrancar (ver target migrate) ---
+FROM runtime-base AS runtime
 ARG MODULE_ID
 ENV NODE_ENV=production PORT=3000 MODULE_ID=${MODULE_ID}
-RUN apk add --no-cache tini
-WORKDIR /app
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/package.json ./package.json
-# prisma/ y prisma.config.ts (si existen; el CLI de Prisma es dependencia de producción para `migrate deploy`).
-COPY --from=build --chown=node:node /app/.runtime/ ./
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=15s --retries=3 \
