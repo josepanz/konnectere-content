@@ -1,3 +1,11 @@
+## [1.1.0-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.0.2...v1.1.0-beta.1) (2026-12-12)
+
+### Features
+
+* **admin:** filtro reference con indice, preview de borrador y recipients en broadcast ([3a60e4b](https://github.com/josepanz/konnectere-content/commit/3a60e4bd556a544f57084b8200e053b21eff5462))
+* **push:** FCM opcional (firebase-admin opcional, error claro al arrancar y build-arg WITH_FCM) ([d50b43a](https://github.com/josepanz/konnectere-content/commit/d50b43af2b738b85141b4167c82175b785ccefd2))
+* X-Service-Version con serviceVersionMiddleware del bff-kit ([ce27d3b](https://github.com/josepanz/konnectere-content/commit/ce27d3b30a75949bd8056645fc63456c167f61f3))
+
 ## [1.0.2](https://github.com/josepanz/konnectere-content/compare/v1.0.1...v1.0.2) (2026-12-12)
 
 ### Bug Fixes
