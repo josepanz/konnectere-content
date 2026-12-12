@@ -58,6 +58,9 @@ describe('renderTemplate', () => {
     expect(htmlToText('x<a href="u">y</a>z')).toBe('xyz');
     expect(htmlToText('a <b <i>c')).toBe('a c');
     expect(htmlToText('sin etiquetas')).toBe('sin etiquetas');
+    expect(htmlToText('&lt;b&gt; &quot;x&quot; &#39;y&#39;')).toBe('<b> "x" \'y\'');
+    // Una sola pasada: `&amp;lt;` es el texto literal `&lt;`, no `<`.
+    expect(htmlToText('&amp;lt;')).toBe('&lt;');
   });
   it('htmlToText es lineal con entradas patológicas', () => {
     const started = Date.now();

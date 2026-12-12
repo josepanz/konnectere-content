@@ -103,6 +103,15 @@ function stripTags(input: string): string {
   return out + input.slice(pos);
 }
 
+/** Entidades que `htmlToText` decodifica en una sola pasada (decodificar `&amp;` antes que el resto doble-decodifica). */
+const ENTITIES: Record<string, string> = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+};
+
 /** Texto plano aproximado de un HTML (para el fallback `text/plain`). */
 export function htmlToText(html: string): string {
   return stripTags(
@@ -111,11 +120,7 @@ export function htmlToText(html: string): string {
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<\/(p|div|tr|h[1-6]|li)>/gi, '\n'),
   )
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
+    .replace(/&(?:amp|lt|gt|quot|#39);/g, (entity) => ENTITIES[entity] ?? entity)
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
