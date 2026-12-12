@@ -1,6 +1,6 @@
 {
   "name": "konnectere-content",
-  "version": "1.0.2-next.1",
+  "version": "1.0.2",
   "private": true,
   "description": "konnectere: servicio de comunicaciones (email, SMS, push) y centro de notificaciones",
   "license": "MIT",
