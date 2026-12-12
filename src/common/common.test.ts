@@ -59,6 +59,7 @@ describe('renderTemplate', () => {
     expect(htmlToText('a <b <i>c')).toBe('a c');
     expect(htmlToText('sin etiquetas')).toBe('sin etiquetas');
     expect(htmlToText('&lt;b&gt; &quot;x&quot; &#39;y&#39;')).toBe('<b> "x" \'y\'');
+    expect(htmlToText('a<scr<script>x</script>ipt>alert(1)</script>b')).toBe('ab');
     // Una sola pasada: `&amp;lt;` es el texto literal `&lt;`, no `<`.
     expect(htmlToText('&amp;lt;')).toBe('&lt;');
   });

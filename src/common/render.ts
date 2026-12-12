@@ -103,6 +103,22 @@ function stripTags(input: string): string {
   return out + input.slice(pos);
 }
 
+const BLOCK = /<(style|script)[\s\S]*?<\/\1>/gi;
+
+/**
+ * Quita los bloques `<style>` y `<script>` hasta que no cambie (un bloque anidado como `<scr<script></script>ipt>`
+ * reaparece al quitar el interior). Tope de pasadas: lo que sobreviva lo elimina `stripTags` como etiqueta suelta.
+ */
+function removeBlocks(html: string): string {
+  let current = html;
+  for (let pass = 0; pass < 5; pass += 1) {
+    const next = current.replace(BLOCK, '');
+    if (next === current) break;
+    current = next;
+  }
+  return current;
+}
+
 /** Entidades que `htmlToText` decodifica en una sola pasada (decodificar `&amp;` antes que el resto doble-decodifica). */
 const ENTITIES: Record<string, string> = {
   '&amp;': '&',
@@ -115,8 +131,7 @@ const ENTITIES: Record<string, string> = {
 /** Texto plano aproximado de un HTML (para el fallback `text/plain`). */
 export function htmlToText(html: string): string {
   return stripTags(
-    html
-      .replace(/<(style|script)[\s\S]*?<\/\1>/gi, '')
+    removeBlocks(html)
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<\/(p|div|tr|h[1-6]|li)>/gi, '\n'),
   )
