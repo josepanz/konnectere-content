@@ -1,14 +1,38 @@
-## [1.4.0-beta.3](https://github.com/josepanz/konnectere-content/compare/v1.4.0-beta.2...v1.4.0-beta.3) (2026-12-12)
+## [1.4.2](https://github.com/josepanz/konnectere-content/compare/v1.4.1...v1.4.2) (2026-12-12)
 
 ### Bug Fixes
 
 * **ci:** el deploy espera el Deployment en vez de rollout status -k ([27ed50c](https://github.com/josepanz/konnectere-content/commit/27ed50c8dc320578a169e566157c2cc98a7de948))
 
-## [1.4.0-beta.2](https://github.com/josepanz/konnectere-content/compare/v1.4.0-beta.1...v1.4.0-beta.2) (2026-12-12)
+## [1.4.2-next.1](https://github.com/josepanz/konnectere-content/compare/v1.4.1...v1.4.2-next.1) (2026-12-12)
+
+### Bug Fixes
+
+* **ci:** el deploy espera el Deployment en vez de rollout status -k ([27ed50c](https://github.com/josepanz/konnectere-content/commit/27ed50c8dc320578a169e566157c2cc98a7de948))
+
+## [1.4.1](https://github.com/josepanz/konnectere-content/compare/v1.4.0...v1.4.1) (2026-12-12)
 
 ### Bug Fixes
 
 * **k8s:** ServiceAccount del Deployment y del Job de migracion, y plantilla de GitLab actualizada ([59ece15](https://github.com/josepanz/konnectere-content/commit/59ece1509bc741a028b5a5d4a47b6c6685cfac83))
+
+## [1.4.1-next.1](https://github.com/josepanz/konnectere-content/compare/v1.4.0...v1.4.1-next.1) (2026-12-12)
+
+### Bug Fixes
+
+* **k8s:** ServiceAccount del Deployment y del Job de migracion, y plantilla de GitLab actualizada ([59ece15](https://github.com/josepanz/konnectere-content/commit/59ece1509bc741a028b5a5d4a47b6c6685cfac83))
+
+## [1.4.0](https://github.com/josepanz/konnectere-content/compare/v1.3.0...v1.4.0) (2026-12-12)
+
+### Features
+
+* **docker:** Dockerfile desde la plantilla unificada y compose con servicio de migración ([58b345e](https://github.com/josepanz/konnectere-content/commit/58b345e9d0504e69436af3760bde1944187cc164))
+
+## [1.4.0-next.1](https://github.com/josepanz/konnectere-content/compare/v1.3.0...v1.4.0-next.1) (2026-12-12)
+
+### Features
+
+* **docker:** Dockerfile desde la plantilla unificada y compose con servicio de migración ([58b345e](https://github.com/josepanz/konnectere-content/commit/58b345e9d0504e69436af3760bde1944187cc164))
 
 ## [1.4.0-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.3.0...v1.4.0-beta.1) (2026-12-12)
 
