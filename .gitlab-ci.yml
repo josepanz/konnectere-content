@@ -18,6 +18,7 @@ variables:
   PNPM_HOME: /root/.local/share/pnpm
   NPM_CONFIG_STORE_DIR: .pnpm-store
   GIT_DEPTH: '0'
+  HUSKY: '0' # `prepare: husky` falla en la imagen alpine (sin git) y no aplica en CI
 
 # Sin pipelines duplicados: una rama con MR abierto sólo corre el pipeline del MR.
 workflow:
@@ -55,6 +56,7 @@ gitleaks:
   stage: security
   image: { name: 'ghcr.io/gitleaks/gitleaks:v8.30.1', entrypoint: [''] }
   before_script: []
+  cache: []
   script:
     - |
       # Historial completo en pipelines de rama; sólo el rango del MR en pipelines de merge request.
@@ -72,6 +74,7 @@ trivy:fs:
   stage: security
   image: { name: 'ghcr.io/aquasecurity/trivy:0.77.0', entrypoint: [''] }
   before_script: []
+  cache: [] # sin caché: no debe escanear .pnpm-store
   script:
     - trivy fs --scanners vuln,misconfig,secret --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 .
 
@@ -162,12 +165,20 @@ docker:
         *) CHANNEL=beta ;;
       esac
     - |
+      # El Dockerfile instala paquetes privados de @josepanz: el token llega como secret de BuildKit (id npm_token).
+      SECRET_ARGS=""
+      [ -z "${NODE_AUTH_TOKEN:-}" ] || SECRET_ARGS="--secret id=npm_token,env=NODE_AUTH_TOKEN"
       TARGET_ARGS=""
       TARGET_ARGS="--target runtime"
-      docker build $TARGET_ARGS -t "$IMAGE:$VERSION" -t "$IMAGE:$CHANNEL" .
+      # shellcheck disable=SC2086
+      docker build $SECRET_ARGS $TARGET_ARGS -t "$IMAGE:$VERSION" -t "$IMAGE:$CHANNEL" .
     - docker push --all-tags "$IMAGE"
     # Imagen de migraciones de Prisma (target `migrate`, ADR 0013): mismos tags, nombre `$IMAGE-migrate`.
-    - docker build --target migrate -t "$IMAGE-migrate:$VERSION" -t "$IMAGE-migrate:$CHANNEL" .
+    - |
+      SECRET_ARGS=""
+      [ -z "${NODE_AUTH_TOKEN:-}" ] || SECRET_ARGS="--secret id=npm_token,env=NODE_AUTH_TOKEN"
+      # shellcheck disable=SC2086
+      docker build $SECRET_ARGS --target migrate -t "$IMAGE-migrate:$VERSION" -t "$IMAGE-migrate:$CHANNEL" .
     - docker push --all-tags "$IMAGE-migrate"
   rules:
     - if: $CI_COMMIT_BRANCH =~ /^(master|qa|develop)$/ && $DOCKER_BUILD == "true"
@@ -192,12 +203,12 @@ trivy:image:
   stage: deploy
   interruptible: false
   resource_group: deploy-$OVERLAY
-  image: { name: bitnami/kubectl:1.33, entrypoint: [''] }
+  image: { name: 'alpine/k8s:1.33.5', entrypoint: [''] } # kubectl + kustomize (bitnami/kubectl ya no publica tags de versión)
   script:
-    - if [ -z "$KUBE_CONFIG_B64" ]; then echo "KUBE_CONFIG_B64 no configurado: se omite el despliegue."; exit 0; fi
-    - mkdir -p ~/.kube && echo "$KUBE_CONFIG_B64" | base64 -d > ~/.kube/config
     - |
       set -eu
+      if [ -z "${KUBE_CONFIG_B64:-}" ]; then echo "KUBE_CONFIG_B64 no configurado: se omite el despliegue."; exit 0; fi
+      mkdir -p ~/.kube && echo "$KUBE_CONFIG_B64" | base64 -d > ~/.kube/config
       # Misma versión que etiqueta el job `docker`: viene del dotenv del job `release` (el checkout de este job es
       # anterior al commit de release y su package.json tiene la versión vieja).
       [ -n "${VERSION:-}" ] || { echo "Falta VERSION (dotenv del job release)"; exit 1; }

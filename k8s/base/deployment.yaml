@@ -21,7 +21,7 @@ spec:
       labels:
         app.kubernetes.io/name: konnectere-content
     spec:
-      serviceAccountName: app
+      serviceAccountName: konnectere-content
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
       securityContext:

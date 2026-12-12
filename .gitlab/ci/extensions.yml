@@ -1,0 +1,5 @@
+# Extensiones propias del repo: jobs o variables adicionales que GitLab fusiona con .gitlab-ci.yml (include local).
+# sync-templates sólo lo crea si falta; el archivo es del repo. Debe existir al menos un .yml en .gitlab/ci/ porque el
+# `include: local: .gitlab/ci/*.yml` falla (GitLab y gitlab-ci-local) cuando el glob no coincide con ningún archivo.
+.konnectere-extensions:
+  variables: {}
