@@ -28,7 +28,7 @@ import {
   broadcastSchema,
   broadcastToRequest,
   messageQuerySchema,
-  type MessageResult,
+  type BroadcastResult,
 } from '../messages/message.dto.js';
 import { MessageService } from '../messages/message.service.js';
 import { ContentRepository } from '../repository/content.repository.js';
@@ -71,6 +71,27 @@ const previewSchema = z
     data: z.record(z.string(), z.unknown()).default({}),
   })
   .strict();
+
+/** Borrador de plantilla: se renderiza sin persistir. */
+const draftPreviewSchema = z
+  .object({
+    channel: channel.default('email'),
+    locale: z.string().min(2).max(10).optional(),
+    brandId: z.string().min(1).max(64).optional(),
+    subject: z.string().max(998).nullable().optional(),
+    html: z.string().max(200_000).nullable().optional(),
+    text: z.string().max(50_000).nullable().optional(),
+    templateData: z.record(z.string(), z.unknown()).default({}),
+  })
+  .strict()
+  .refine((v) => (v.channel === 'email' ? !!(v.html || v.text) : !!v.text), {
+    message: 'el borrador requiere `text` (en email alcanza con `html`)',
+    path: ['text'],
+  })
+  .refine((v) => v.channel !== 'email' || !!v.subject, {
+    message: 'email requiere subject',
+    path: ['subject'],
+  });
 
 const layoutCreate = z
   .object({
@@ -139,6 +160,25 @@ export class AdminTemplatesController {
     if (!(await this.repo.deleteTemplate(parseOrBadRequest(uuid, id)))) {
       throw new NotFoundException('Plantilla no encontrada');
     }
+  }
+
+  @Post('preview')
+  @HttpCode(200)
+  @RequirePermissions('content:templates.read')
+  @ApiOperation({
+    summary: 'Previsualizar un borrador (sin persistir) con el mismo escape que el envío real',
+  })
+  async previewDraft(@Body() body: unknown) {
+    const input = parseOrBadRequest(draftPreviewSchema, body);
+    return this.templates.renderDraft({
+      channel: input.channel,
+      locale: input.locale,
+      brandId: input.brandId,
+      subject: input.subject,
+      bodyHtml: input.html,
+      bodyText: input.text,
+      data: input.templateData,
+    });
   }
 
   @Post(':key/preview')
@@ -222,7 +262,7 @@ export class AdminMessagesController {
   async broadcast(
     @CurrentSession() session: StoredSession,
     @Body() body: unknown,
-  ): Promise<MessageResult> {
+  ): Promise<BroadcastResult> {
     const input = parseOrBadRequest(broadcastSchema, body);
     const request = broadcastToRequest(input);
     const { result } = await this.messages.send(request, `admin-${randomUUID()}`, {
@@ -230,6 +270,6 @@ export class AdminMessagesController {
       sourceService: 'admin',
       userReference: session.userId,
     });
-    return result;
+    return { ...result, recipients: (await this.messages.resolveUsers(request)).length };
   }
 }

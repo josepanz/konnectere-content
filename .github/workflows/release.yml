@@ -1,4 +1,4 @@
-# Plantilla Konnectere: release con semantic-release (master = estable, qa = rc, develop = dev).
+# Plantilla Konnectere: release con semantic-release (master = estable, qa = next, develop = beta).
 # App (web/bff): sólo tag + CHANGELOG; construye la imagen (docker.yml) y, si existe k8s/, despliega
 # (deploy.yml se saltea solo si falta el secret KUBE_CONFIG_B64).
 name: Release

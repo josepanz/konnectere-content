@@ -101,6 +101,8 @@ export interface MessageFilter {
   status?: MessageStatus;
   channel?: ChannelKey;
   sourceService?: string;
+  /** Igual a `userReference` del mensaje. */
+  reference?: string;
   from?: Date;
   to?: Date;
   cursor?: Cursor;

@@ -72,6 +72,14 @@ describe.skipIf(!url)('PrismaContentRepository (Postgres real)', () => {
     expect(updated.status).toBe('ACCEPTED');
     const listed = await repo.listMessages({ sourceService: 'it', limit: 5 });
     expect(listed.some((m) => m.id === first.record.id)).toBe(true);
+    const withRef = await repo.createMessage({
+      ...base,
+      idempotencyKey: 'k-ref',
+      userReference: `${run}-ref`,
+    });
+    const byRef = await repo.listMessages({ reference: `${run}-ref`, limit: 5 });
+    expect(byRef.map((m) => m.id)).toEqual([withRef.record.id]);
+    expect(await repo.listMessages({ reference: `${run}-nadie`, limit: 5 })).toEqual([]);
     expect(await repo.purgeExpiredContent(new Date())).toBeGreaterThanOrEqual(1);
     expect((await repo.findMessage(first.record.id))?.contentEnc).toBeNull();
   });

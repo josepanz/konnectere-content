@@ -175,6 +175,7 @@ export class MemoryContentRepository extends ContentRepository {
         (!filter.status || m.status === filter.status) &&
         (!filter.channel || m.channel === filter.channel) &&
         (!filter.sourceService || m.sourceService === filter.sourceService) &&
+        (!filter.reference || m.userReference === filter.reference) &&
         (!filter.from || m.createdAt >= filter.from) &&
         (!filter.to || m.createdAt <= filter.to),
     );

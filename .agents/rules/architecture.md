@@ -9,3 +9,5 @@
   CSRF double-submit: cookie `knx_csrf` + header `X-CSRF-Token` en métodos no seguros.
 - Permisos con formato `<modulo>:<recurso>.<accion>` (claims del IdP y/o base de datos, ver ADR 0005); `platform:admin` es superpermiso.
 - Dependencias entre capas: UI (`@konnectere/ui`) <- MFE <- shell. Un MFE nunca importa de otro MFE.
+- Toda respuesta lleva `X-Service-Version` (versión del `package.json`): se agrega con `serviceVersionMiddleware`
+  de `@konnectere/bff-kit` en `configureApp`. No reimplementar a mano.

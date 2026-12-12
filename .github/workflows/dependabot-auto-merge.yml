@@ -1,0 +1,60 @@
+# Plantilla Konnectere: auto-merge de PRs de Dependabot (sólo patch y minor; los major nunca).
+# El auto-merge nativo (`gh pr merge --auto`) no existe en repos privados del plan Free: se espera a que terminen
+# los demás checks del PR consultándolos con `gh` y se mergea con merge commit.
+# Para que el merge dispare el release de la rama destino, definir el secret AUTOMERGE_TOKEN (PAT con scope repo;
+# también como secret de Dependabot). Con GITHUB_TOKEN el merge funciona pero no dispara otros workflows.
+name: Dependabot auto-merge
+
+on:
+  pull_request:
+    branches: [develop]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  dependabot-auto-merge:
+    name: dependabot-auto-merge
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - id: metadata
+        uses: dependabot/fetch-metadata@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Esperar los checks y mergear
+        if: steps.metadata.outputs.update-type == 'version-update:semver-patch' || steps.metadata.outputs.update-type == 'version-update:semver-minor'
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMERGE_TOKEN || secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          REPO: ${{ github.repository }}
+          SELF: dependabot-auto-merge
+        run: |
+          set -eu
+          deadline=$(( $(date +%s) + 25 * 60 ))
+          while :; do
+            checks="$(gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" --jq "[.check_runs[] | select(.name != \"$SELF\") | {name, status, conclusion}]")"
+            total="$(echo "$checks" | jq 'length')"
+            pending="$(echo "$checks" | jq '[.[] | select(.status != "completed")] | length')"
+            failed="$(echo "$checks" | jq '[.[] | select(.status == "completed" and (.conclusion | IN("success","neutral","skipped") | not))] | length')"
+            echo "checks: total=$total pendientes=$pending fallidos=$failed"
+            if [ "$failed" -gt 0 ]; then
+              echo "Hay checks fallidos: no se mergea."
+              exit 1
+            fi
+            if [ "$total" -gt 0 ] && [ "$pending" -eq 0 ]; then
+              break
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "Se agotó la espera de los checks: no se mergea."
+              exit 1
+            fi
+            sleep 30
+          done
+          gh pr merge "$PR_URL" --merge
+      - name: Major o sin clasificar
+        if: steps.metadata.outputs.update-type != 'version-update:semver-patch' && steps.metadata.outputs.update-type != 'version-update:semver-minor'
+        run: echo 'Actualización de tipo ${{ steps.metadata.outputs.update-type }} requiere revisión manual.'
