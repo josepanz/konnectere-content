@@ -35,7 +35,7 @@ RUN --mount=type=secret,id=npm_token \
     if [ -f /run/secrets/npm_token ]; then \
       echo "//npm.pkg.github.com/:_authToken=$(cat /run/secrets/npm_token)" >> /root/.npmrc; \
     fi; \
-    pnpm install --frozen-lockfile --offline \
+    pnpm install --frozen-lockfile --prefer-offline \
     && (test ! -f prisma/schema.prisma || pnpm exec prisma generate) \
     && pnpm build
 
@@ -49,7 +49,7 @@ RUN --mount=type=secret,id=npm_token \
       echo "//npm.pkg.github.com/:_authToken=$(cat /run/secrets/npm_token)" >> /root/.npmrc; \
     fi; \
     if [ "$WITH_FCM" = "true" ]; then opt=""; else opt="--no-optional"; fi; \
-    pnpm install --frozen-lockfile --offline --prod --ignore-scripts $opt \
+    pnpm install --frozen-lockfile --prefer-offline --prod --ignore-scripts $opt \
     # El cliente generado importa sólo el compilador de consultas de PostgreSQL: se descartan los de otros motores.
     && find node_modules/.pnpm -path '*/@prisma/client/runtime/*' \
          \( -name '*.sqlite.*' -o -name '*.mysql.*' -o -name '*.sqlserver.*' -o -name '*.cockroachdb.*' \) -delete \
