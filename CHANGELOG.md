@@ -1,3 +1,9 @@
+## [1.0.1](https://github.com/josepanz/konnectere-content/compare/v1.0.0...v1.0.1) (2026-12-12)
+
+### Bug Fixes
+
+* **test:** e2e con SSE local por defecto y prueba opcional de fan-out con Redis real ([219cd54](https://github.com/josepanz/konnectere-content/commit/219cd54e165190e7d942215f17dac500004af5a3))
+
 ## 1.0.0 (2026-12-12)
 
 ### Features
