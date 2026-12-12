@@ -1,3 +1,9 @@
+## [1.4.0-beta.2](https://github.com/josepanz/konnectere-content/compare/v1.4.0-beta.1...v1.4.0-beta.2) (2026-12-12)
+
+### Bug Fixes
+
+* **k8s:** ServiceAccount del Deployment y del Job de migracion, y plantilla de GitLab actualizada ([59ece15](https://github.com/josepanz/konnectere-content/commit/59ece1509bc741a028b5a5d4a47b6c6685cfac83))
+
 ## [1.4.0-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.3.0...v1.4.0-beta.1) (2026-12-12)
 
 ### Features
