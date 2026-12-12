@@ -10,3 +10,6 @@ minimumReleaseAgeExclude:
   - '@josepanz/*'
   - eslint-scope@9.1.3
   - eslint@10.17.0
+overrides:
+  # GHSA-7589-6fvf-x4pw: transitiva de prisma (@prisma/config); fix en >=3.22.1. Se queda en 3.x por compatibilidad.
+  effect: '>=3.22.1 <4'
