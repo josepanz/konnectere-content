@@ -4,6 +4,8 @@ kind: Kustomization
 namespace: konnectere-develop
 resources:
   - ../../base
+components:
+  - ../../components/migrate
 patches:
   - target: { kind: Deployment, name: konnectere-content }
     patch: |-

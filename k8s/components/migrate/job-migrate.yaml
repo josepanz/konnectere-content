@@ -1,0 +1,75 @@
+# konnectere:keep
+# Componente `migrate` (lo incluye cada overlay): fuera de base para que los labels/selectors del Deployment
+# (Service, PDB, NetworkPolicy) no abarquen los pods del Job.
+# Migraciones de Prisma como Job (imagen `-migrate`, sin la CLI en el runtime). Idempotente: `prisma migrate deploy`.
+# deploy.yml borra el Job anterior (spec.template es inmutable), lo aplica y espera `Complete` antes del rollout:
+# si el Job falla, falla el despliegue y el Deployment no se actualiza. DATABASE_URL viene del Secret.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: konnectere-content-migrate
+  labels:
+    app.kubernetes.io/component: migrate
+    app.kubernetes.io/part-of: konnectere
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      serviceAccountName: app
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: konnectere-content-migrate
+          envFrom:
+            - secretRef:
+                name: konnectere-content-secrets
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 384Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+# El Job sólo necesita DNS y Postgres.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: konnectere-content-migrate
+  labels:
+    app.kubernetes.io/component: migrate
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: migrate
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - { port: 5432, protocol: TCP }

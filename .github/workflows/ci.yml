@@ -55,3 +55,97 @@ jobs:
           path: '**/coverage'
           if-no-files-found: ignore
           retention-days: 7
+  # Humo de las imágenes (ADR 0013): construye `migrate` y `runtime` (y `runtime` con FCM), corre las migraciones contra
+  # un Postgres real, levanta el runtime y llama a un endpoint que usa la base. Variables extra del runtime (claves de
+  # prueba, etc.) en `.github/smoke.env` (opcional, sólo valores de prueba).
+  image-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: smoke
+          POSTGRES_PASSWORD: smoke
+          POSTGRES_DB: smoke
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U smoke" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://smoke:smoke@127.0.0.1:5432/smoke
+      REDIS_URL: redis://127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build migrate
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: migrate
+          load: true
+          tags: smoke-migrate:ci
+          cache-from: type=gha,scope=smoke-migrate
+          cache-to: type=gha,scope=smoke-migrate,mode=max
+          secrets: |
+            npm_token=${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Build runtime
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: runtime
+          load: true
+          tags: smoke-runtime:ci
+          cache-from: type=gha,scope=smoke-runtime
+          cache-to: type=gha,scope=smoke-runtime,mode=max
+          secrets: |
+            npm_token=${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Build runtime con FCM
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: runtime
+          build-args: WITH_FCM=true
+          load: true
+          tags: smoke-runtime-fcm:ci
+          cache-from: type=gha,scope=smoke-runtime
+          secrets: |
+            npm_token=${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Migraciones contra Postgres (exit 0; y otra vez, idempotente)
+        run: |
+          for attempt in 1 2; do
+            docker run --rm --network host -e DATABASE_URL smoke-migrate:ci
+          done
+      - name: Runtime sano y con acceso a la base
+        run: |
+          env_file=/dev/null
+          [ -f .github/smoke.env ] && env_file=.github/smoke.env
+          docker run -d --name smoke-app --network host --env-file "$env_file" \
+            -e NODE_ENV=production -e PORT=3000 -e DATABASE_URL -e REDIS_URL smoke-runtime:ci
+          base="http://127.0.0.1:3000/api/content/v1/health"
+          for _ in $(seq 1 30); do
+            curl -fsS "$base" >/dev/null 2>&1 && break
+            sleep 2
+          done
+          if ! curl -fsS "$base"; then docker logs smoke-app; exit 1; fi
+          # /ready consulta Postgres (y Redis): 200 sólo si la base responde con el esquema migrado.
+          curl -fsS "$base/ready" || { docker logs smoke-app; exit 1; }
+      - name: Tamaño de las imágenes
+        if: always()
+        run: |
+          mb() { awk -v b="$1" 'BEGIN { printf "%.0f MB", b / 1000000 }'; }
+          {
+            echo '### Tamaño de las imágenes'
+            echo '| Imagen | Tamaño |'
+            echo '| --- | --- |'
+            for pair in 'migrate:smoke-migrate:ci' 'runtime:smoke-runtime:ci' 'runtime (FCM):smoke-runtime-fcm:ci'; do
+              label="${pair%%:*}"; ref="${pair#*:}"
+              size="$(docker image inspect --format '{{.Size}}' "$ref" 2>/dev/null || true)"
+              echo "| $label | ${size:+$(mb "$size")} |"
+            done
+            echo '| _baseline (imagen única con CLI de Prisma, antes de ADR 0013)_ | 789 MB |'
+          } >> "$GITHUB_STEP_SUMMARY"

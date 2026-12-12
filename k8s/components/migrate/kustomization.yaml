@@ -1,0 +1,10 @@
+# konnectere:keep
+# Job de migraciones (ver job-migrate.yaml). Se activa en cada overlay con `components: [../../components/migrate]`.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - job-migrate.yaml
+images:
+  - name: konnectere-content-migrate
+    newName: ghcr.io/josepanz/konnectere-content-migrate
+    newTag: 0.0.0
