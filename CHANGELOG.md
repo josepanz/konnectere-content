@@ -1,3 +1,15 @@
+## [1.2.1](https://github.com/josepanz/konnectere-content/compare/v1.2.0...v1.2.1) (2026-12-12)
+
+### Bug Fixes
+
+* **ci:** el deploy de GitLab fija la versión de la imagen ([ab12d6b](https://github.com/josepanz/konnectere-content/commit/ab12d6bbefdd81654858ba56467cb4a549903f7d))
+
+## [1.2.1-next.1](https://github.com/josepanz/konnectere-content/compare/v1.2.0...v1.2.1-next.1) (2026-12-12)
+
+### Bug Fixes
+
+* **ci:** el deploy de GitLab fija la versión de la imagen ([ab12d6b](https://github.com/josepanz/konnectere-content/commit/ab12d6bbefdd81654858ba56467cb4a549903f7d))
+
 ## [1.2.1-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.2.0...v1.2.1-beta.1) (2026-12-12)
 
 ### Bug Fixes
