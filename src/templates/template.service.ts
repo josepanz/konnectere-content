@@ -113,31 +113,71 @@ export class TemplateService implements OnApplicationBootstrap {
     data: Record<string, unknown>;
   }): Promise<RenderedContent> {
     const template = await this.resolve(input.key, input.channel, input.locale);
+    return this.renderContent(template, input.channel, input.data, input.brandId, {
+      key: template.key,
+      version: template.version,
+      locale: template.locale,
+    });
+  }
+
+  /**
+   * Previsualiza un borrador sin persistir nada: mismo escape por contexto y mismo layout de marca
+   * que el envío real. `templateKey` queda vacío y `templateVersion` en 0.
+   */
+  async renderDraft(input: {
+    channel: ChannelKey;
+    locale?: string | undefined;
+    brandId?: string | undefined;
+    subject?: string | null | undefined;
+    bodyHtml?: string | null | undefined;
+    bodyText?: string | null | undefined;
+    data: Record<string, unknown>;
+  }): Promise<RenderedContent> {
+    return this.renderContent(
+      {
+        subject: input.subject ?? null,
+        bodyHtml: input.bodyHtml ?? null,
+        bodyText: input.bodyText ?? '',
+      },
+      input.channel,
+      input.data,
+      input.brandId,
+      { key: '', version: 0, locale: input.locale ?? this.config.defaultLocale },
+    );
+  }
+
+  private async renderContent(
+    template: { subject: string | null; bodyHtml: string | null; bodyText: string },
+    channel: ChannelKey,
+    data: Record<string, unknown>,
+    brandId: string | undefined,
+    meta: { key: string; version: number; locale: string },
+  ): Promise<RenderedContent> {
     try {
       const subject = template.subject
-        ? renderTemplate(template.subject, input.data, 'subject')
+        ? renderTemplate(template.subject, data, 'subject')
         : undefined;
       let html: string | undefined;
       let text: string;
-      if (input.channel === 'email' && template.bodyHtml) {
-        const body = renderTemplate(template.bodyHtml, input.data, 'html');
+      if (channel === 'email' && template.bodyHtml) {
+        const body = renderTemplate(template.bodyHtml, data, 'html');
         const layout =
-          (await this.repo.findLayoutByBrand(input.brandId ?? this.config.defaultBrandId)) ??
+          (await this.repo.findLayoutByBrand(brandId ?? this.config.defaultBrandId)) ??
           (await this.repo.findLayoutByBrand(this.config.defaultBrandId));
-        html = layout ? wrapWithLayout(body, layout, input.data) : body;
+        html = layout ? wrapWithLayout(body, layout, data) : body;
         text = template.bodyText
-          ? renderTemplate(template.bodyText, input.data, 'text')
+          ? renderTemplate(template.bodyText, data, 'text')
           : htmlToText(body);
       } else {
-        text = renderTemplate(template.bodyText, input.data, 'text');
+        text = renderTemplate(template.bodyText, data, 'text');
       }
       return {
         ...(subject !== undefined ? { subject } : {}),
         ...(html !== undefined ? { html } : {}),
         text,
-        templateKey: template.key,
-        templateVersion: template.version,
-        locale: template.locale,
+        templateKey: meta.key,
+        templateVersion: meta.version,
+        locale: meta.locale,
       };
     } catch (error) {
       if (error instanceof TemplateRenderError)

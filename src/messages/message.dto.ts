@@ -98,6 +98,8 @@ export const messageQuerySchema = z.object({
   status: z.enum(['PENDING', 'ACCEPTED', 'REJECTED', 'UNAVAILABLE']).optional(),
   channel: z.enum(['email', 'sms', 'push', 'inbox']).optional(),
   sourceService: z.string().min(1).max(64).optional(),
+  /** Filtra por `userReference` (quién originó el mensaje). */
+  reference: z.string().min(1).max(128).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   cursor: z.string().max(512).optional(),
@@ -115,6 +117,11 @@ export interface MessageResult {
   replayed: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Respuesta de un broadcast: el mensaje del ledger más la cantidad de destinatarios resueltos. */
+export interface BroadcastResult extends MessageResult {
+  recipients: number;
 }
 
 /** Un broadcast es un mensaje `inbox` (hereda ledger, idempotencia y auditoría). */

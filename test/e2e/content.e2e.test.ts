@@ -55,7 +55,9 @@ const broadcast = (t: TestApp, key: string, body: object) =>
 describe('salud y documentación', () => {
   it('liveness y readiness (Postgres + Redis)', async () => {
     const t = await boot();
-    expect((await api(t).get(`${P}/health`)).status).toBe(200);
+    const live = await api(t).get(`${P}/health`);
+    expect(live.status).toBe(200);
+    expect(live.headers['x-service-version']).toBe('test');
     const ready = await api(t).get(`${P}/health/ready`);
     expect(ready.status).toBe(200);
     expect(Object.keys(ready.body.details)).toEqual(['postgres', 'redis']);
@@ -238,6 +240,7 @@ describe('API interna M2M', () => {
       userIds: ['a', 'b'],
     });
     expect(byUsers.status).toBe(201);
+    expect(byUsers.body.recipients).toBe(2);
     const byPerm = await broadcast(t, 'idem-0009-aaaa', {
       title: 'Aviso',
       body: 'Mantenimiento',
@@ -245,6 +248,7 @@ describe('API interna M2M', () => {
       severity: 'warning',
     });
     expect(byPerm.body.status).toBe('ACCEPTED');
+    expect(byPerm.body.recipients).toBe(1);
     expect(t.repo.notifications.map((n) => n.userId).sort()).toEqual(['a', 'b', 'p1']);
     expect((await broadcast(t, 'idem-0010-aaaa', { title: 'x', body: 'y' })).status).toBe(400);
     const repeat = await broadcast(t, 'idem-0008-aaaa', {
@@ -460,6 +464,37 @@ describe('API admin (permisos)', () => {
     const noData = await as(t, 'post', '/admin/templates/promo/preview', SID_ADMIN, { data: {} });
     expect(noData.status).toBe(422);
 
+    // borrador: se renderiza sin persistir y con el mismo escape que el envío real
+    const before = (await as(t, 'get', '/admin/templates', SID_ADMIN)).body.length;
+    const draft = await as(t, 'post', '/admin/templates/preview', SID_ADMIN, {
+      channel: 'email',
+      subject: 'Hola {{who}}',
+      html: '<p>{{who}}</p>',
+      templateData: { who: '<Ana>' },
+    });
+    expect(draft.status).toBe(200);
+    expect(draft.body).toMatchObject({
+      subject: 'Hola <Ana>',
+      templateKey: '',
+      templateVersion: 0,
+    });
+    expect(draft.body.html).toContain('&lt;Ana&gt;');
+    expect(draft.body.html).not.toContain('<Ana>');
+    expect((await as(t, 'get', '/admin/templates', SID_ADMIN)).body).toHaveLength(before);
+    const breakSubject = await as(t, 'post', '/admin/templates/preview', SID_ADMIN, {
+      subject: 'a\r\nBcc: x',
+      html: '<p>x</p>',
+    });
+    expect(breakSubject.status).toBe(422);
+    const missingBody = await as(t, 'post', '/admin/templates/preview', SID_ADMIN, {
+      subject: 'x',
+    });
+    expect(missingBody.status).toBe(400);
+    expect(
+      (await as(t, 'post', '/admin/templates/preview', SID_VIEWER, { subject: 's', html: 'h' }))
+        .status,
+    ).toBe(403);
+
     expect(
       (await as(t, 'post', '/admin/templates', SID_ADMIN, { ...tpl, key: 'Mal Key' })).status,
     ).toBe(400);
@@ -527,6 +562,15 @@ describe('API admin (permisos)', () => {
     expect(email.body.items).toHaveLength(1);
     expect((await as(t, 'get', '/admin/messages?status=XX', SID_VIEWER)).status).toBe(400);
 
+    const mine = await send(t, 'idem-ref0-aaaa', inbox('user-2', 'con ref'), {
+      'X-User-Reference': 'ref-42',
+    });
+    const byRef = await as(t, 'get', '/admin/messages?reference=ref-42', SID_VIEWER);
+    expect(byRef.body.items.map((m: { id: string }) => m.id)).toEqual([mine.body.id]);
+    expect(byRef.body.items[0].userReference).toBe('ref-42');
+    const none = await as(t, 'get', '/admin/messages?reference=nadie', SID_VIEWER);
+    expect(none.body.items).toHaveLength(0);
+
     const viewer = await as(t, 'get', `/admin/messages/${audited.body.id}`, SID_VIEWER);
     expect(viewer.status).toBe(200);
     expect(viewer.body).toMatchObject({ hasContent: true, contentPolicy: 'AUDIT' });
@@ -555,6 +599,7 @@ describe('API admin (permisos)', () => {
     });
     expect(res.status).toBe(201);
     expect(res.body.status).toBe('ACCEPTED');
+    expect(res.body.recipients).toBe(2);
     expect(t.repo.notifications).toHaveLength(2);
     expect(t.repo.messages[0]).toMatchObject({
       callerId: 'admin:admin-1',
