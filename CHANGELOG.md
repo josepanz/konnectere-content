@@ -1,3 +1,20 @@
+## [1.2.0-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.1.1...v1.2.0-beta.1) (2026-12-12)
+
+### Features
+
+* **docker:** imagen de migraciones y runtime minimo con Job de migracion ([60ec2af](https://github.com/josepanz/konnectere-content/commit/60ec2af16da049420425121442958ec6672844db))
+
+### Bug Fixes
+
+* **ci:** image-smoke con postgres 18 (uuidv7) ([913fdfc](https://github.com/josepanz/konnectere-content/commit/913fdfc508c3d7afe65cb7266b4f466bf91a9674))
+* **ci:** image-smoke imprime el contenido de las imagenes ([d486e27](https://github.com/josepanz/konnectere-content/commit/d486e27f28c8014efbf0f6cb9db38b2488af29eb))
+* **ci:** image-smoke imprime tamanos y compara con beta ([45e7a08](https://github.com/josepanz/konnectere-content/commit/45e7a08c4c48750f6714ab646040f6228ca46fbd))
+* **ci:** smoke.env sin VAPID (push log) ([05226a7](https://github.com/josepanz/konnectere-content/commit/05226a7d15e20d295cf7ae941d498373117418e3))
+* **docker:** el runtime descarta la CLI de Prisma que entra como peer del cliente ([d58b48b](https://github.com/josepanz/konnectere-content/commit/d58b48b30f502574db0e59b04b34daa98227b207))
+* **docker:** migrate-deps consulta metadatos del registro (no puede ser --offline) ([cbf1406](https://github.com/josepanz/konnectere-content/commit/cbf1406b61d262055e9e6912a1ac5da6a4d49e9c))
+* **docker:** prefer-offline en build y prod-deps ([06631ba](https://github.com/josepanz/konnectere-content/commit/06631ba6270a07e4043358ab0c24a06c6607b94d))
+* **docker:** prod-deps y migrate-deps parten de base para no arrastrar el store virtual ([82bd67c](https://github.com/josepanz/konnectere-content/commit/82bd67cffebfc93488f4c7e34534cbf423ccc97d))
+
 ## [1.1.1](https://github.com/josepanz/konnectere-content/compare/v1.1.0...v1.1.1) (2026-12-12)
 
 ### Bug Fixes
