@@ -134,6 +134,14 @@ jobs:
           if ! curl -fsS "$base"; then docker logs smoke-app; exit 1; fi
           # /ready consulta Postgres (y Redis): 200 sólo si la base responde con el esquema migrado.
           curl -fsS "$base/ready" || { docker logs smoke-app; exit 1; }
+      - name: Contenido de las imágenes (diagnóstico)
+        if: always()
+        run: |
+          for ref in smoke-migrate:ci smoke-runtime:ci smoke-runtime-fcm:ci; do
+            echo "== $ref"
+            docker run --rm --entrypoint /bin/sh "$ref" -c \
+              'du -sh /app /usr/local /app/node_modules 2>/dev/null; du -s /app/node_modules/.pnpm/* 2>/dev/null | sort -rn | head -6 | sed "s#/app/node_modules/.pnpm/##"; ls -d /app/node_modules/.pnpm/firebase-admin* 2>/dev/null | head -1' || true
+          done
       - name: Tamaño de las imágenes
         if: always()
         run: |
