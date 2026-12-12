@@ -80,18 +80,62 @@ export function renderTemplate(
   return output;
 }
 
+/**
+ * Quita `<...>` (equivale a `/<[^>]+>/g`) sin backtracking: un `<` sin `>` posterior deja el resto intacto y
+ * termina el recorrido, así que el costo es lineal incluso con entradas como `<<<<...`.
+ */
+function stripTags(input: string): string {
+  let out = '';
+  let pos = 0;
+  while (pos < input.length) {
+    const open = input.indexOf('<', pos);
+    if (open === -1) break;
+    const close = input.indexOf('>', open + 1);
+    if (close === -1) break;
+    out += input.slice(pos, open);
+    if (close === open + 1) {
+      out += '<'; // `<>` no es una etiqueta
+      pos = open + 1;
+    } else {
+      pos = close + 1;
+    }
+  }
+  return out + input.slice(pos);
+}
+
+const BLOCK = /<(style|script)[\s\S]*?<\/\1>/gi;
+
+/**
+ * Quita los bloques `<style>` y `<script>` hasta que no cambie (un bloque anidado como `<scr<script></script>ipt>`
+ * reaparece al quitar el interior). Tope de pasadas: lo que sobreviva lo elimina `stripTags` como etiqueta suelta.
+ */
+function removeBlocks(html: string): string {
+  let current = html;
+  for (let pass = 0; pass < 5; pass += 1) {
+    const next = current.replace(BLOCK, '');
+    if (next === current) break;
+    current = next;
+  }
+  return current;
+}
+
+/** Entidades que `htmlToText` decodifica en una sola pasada (decodificar `&amp;` antes que el resto doble-decodifica). */
+const ENTITIES: Record<string, string> = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+};
+
 /** Texto plano aproximado de un HTML (para el fallback `text/plain`). */
 export function htmlToText(html: string): string {
-  return html
-    .replace(/<(style|script)[\s\S]*?<\/\1>/gi, '')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|tr|h[1-6]|li)>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
+  return stripTags(
+    removeBlocks(html)
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|div|tr|h[1-6]|li)>/gi, '\n'),
+  )
+    .replace(/&(?:amp|lt|gt|quot|#39);/g, (entity) => ENTITIES[entity] ?? entity)
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }

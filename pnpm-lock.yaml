@@ -189,11 +189,11 @@ importers:
   .:
     dependencies:
       '@konnectere/bff-kit':
-        specifier: npm:@josepanz/konnectere-bff-kit@^1.3.0
-        version: '@josepanz/konnectere-bff-kit@1.3.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)'
+        specifier: npm:@josepanz/konnectere-bff-kit@^1.5.0
+        version: '@josepanz/konnectere-bff-kit@1.5.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)'
       '@konnectere/contracts':
-        specifier: npm:@josepanz/konnectere-contracts@^1.3.0
-        version: '@josepanz/konnectere-contracts@1.3.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))'
+        specifier: npm:@josepanz/konnectere-contracts@^1.5.0
+        version: '@josepanz/konnectere-contracts@1.5.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))'
       '@nestjs/common':
         specifier: 12.6.3
         version: 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
@@ -262,17 +262,17 @@ importers:
         specifier: 21.3.0
         version: 21.3.0(conventional-commits-filter@6.0.1)(conventional-commits-parser@7.1.5)(typescript@7.0.2)
       '@konnectere/commitlint-config':
-        specifier: npm:@josepanz/konnectere-commitlint-config@^1.3.0
-        version: '@josepanz/konnectere-commitlint-config@1.3.0'
+        specifier: npm:@josepanz/konnectere-commitlint-config@^1.5.0
+        version: '@josepanz/konnectere-commitlint-config@1.5.0'
       '@konnectere/eslint-config':
-        specifier: npm:@josepanz/konnectere-eslint-config@^1.3.0
-        version: '@josepanz/konnectere-eslint-config@1.3.0(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)'
+        specifier: npm:@josepanz/konnectere-eslint-config@^1.5.0
+        version: '@josepanz/konnectere-eslint-config@1.5.0(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)'
       '@konnectere/prettier-config':
-        specifier: npm:@josepanz/konnectere-prettier-config@^1.3.0
-        version: '@josepanz/konnectere-prettier-config@1.3.0'
+        specifier: npm:@josepanz/konnectere-prettier-config@^1.5.0
+        version: '@josepanz/konnectere-prettier-config@1.5.0'
       '@konnectere/tsconfig':
-        specifier: npm:@josepanz/konnectere-tsconfig@^1.3.0
-        version: '@josepanz/konnectere-tsconfig@1.3.0'
+        specifier: npm:@josepanz/konnectere-tsconfig@^1.5.0
+        version: '@josepanz/konnectere-tsconfig@1.5.0'
       '@nestjs/testing':
         specifier: 12.6.3
         version: 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@nestjs/platform-express@12.6.3)
@@ -691,32 +691,32 @@ packages:
   '@isaacs/nonrecursive-glob-match@1.1.0':
     resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
 
-  '@josepanz/konnectere-bff-kit@1.3.0':
-    resolution: {integrity: sha512-KR/rzpC+jVNwrW1vsr8ag8Xr7fNq0bo6RY3C5/JYn/4H9ShVK1FsBZqEIUVna3RXZ4bZFYMSBeFGLtYJcpZmYg==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-bff-kit/1.3.0/b617687263cbc394c92da5eb0b36646def3e22fa}
+  '@josepanz/konnectere-bff-kit@1.5.0':
+    resolution: {integrity: sha512-8bXiDgNt+X3NLdOKqNIW7HK8nCkowXvfMjJeHAYvbb5oudzLVjs3RA3X3zJcOxArSA5d+pJt5CEEEt2dCj/jUw==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-bff-kit/1.5.0/d3a85f0cd6d48b6f38d912d103fd9c18ad90ceb3}
     peerDependencies:
       '@nestjs/common': ^12.6.0
       '@nestjs/core': ^12.6.0
       reflect-metadata: ^0.2.2
       rxjs: ^7.8.0
 
-  '@josepanz/konnectere-commitlint-config@1.3.0':
-    resolution: {integrity: sha512-/AS/x3mzPqv05e8kWwwqEQEozOveLLeJQyRXG0Zg5euCMrncqMk3eFoKP1ofrIyy9A6Ia81GZjhqfnBUxRfv7A==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-commitlint-config/1.3.0/557570703649e9080caa6b304f995d231cfc3b5b}
+  '@josepanz/konnectere-commitlint-config@1.5.0':
+    resolution: {integrity: sha512-3kYVAFQsOkT9GU3106i3KMqAskIYrTDqK3u8fkl9Csic16PLP4BKJZukQim3vTawRvq0hi6eQNC9Wy3hSUA50A==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-commitlint-config/1.5.0/38cb1ec75770c667152e8d55872ec4406e2f2950}
 
-  '@josepanz/konnectere-contracts@1.3.0':
-    resolution: {integrity: sha512-mSHi1MOVDHE2TBrEivpai+U0MaL99zpQsLJMtbpAtgURWQvyxUvDi3M2FiTsYIFWyG87VRT+UpOv9U+sA2TicA==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-contracts/1.3.0/fd36e3ded685c6bd78d508e4232066e9f64369f5}
+  '@josepanz/konnectere-contracts@1.5.0':
+    resolution: {integrity: sha512-W53cP0ckevEiAHk5abDQU59rKHfOKIe2weobJHZI+0xsaYZfoS70ccGI4bAMr+B52ojeGIeKPs4B7q8CnWMVYQ==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-contracts/1.5.0/c809a1ac62db45385ef240a3e58c29afe23960c3}
     peerDependencies:
       react-router: ^8.5.0
 
-  '@josepanz/konnectere-eslint-config@1.3.0':
-    resolution: {integrity: sha512-WOMNvpV28HK9xCxu3tVHS/EWhZQsRJZE/W6EMKTh1J+G2i3lMQsALyA+khcLIEY33SDuI2Gl7iQK6Ik5WBmhOA==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-eslint-config/1.3.0/cfd1955fd319578cf6a2e2073d9c9614835c2fab}
+  '@josepanz/konnectere-eslint-config@1.5.0':
+    resolution: {integrity: sha512-UZmd/ONb2/WBZtuoEBsGoSj+h5uTM82Qk1Tgki5Kemlc+oKEJSWoIwkKM9wlW6oWCIyMsJvNLzMU4m5tZfEgbw==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-eslint-config/1.5.0/5d5167ecb517efc8d17b8af7c22b61ec83d4a83e}
     peerDependencies:
       eslint: ^10.0.0
 
-  '@josepanz/konnectere-prettier-config@1.3.0':
-    resolution: {integrity: sha512-dxaMYoV689btxHdpFWgQ/ncgz/dP2lZJtVaX9qniFa9ax8Jk0HSM4bKqVZlN1/KUZIKIHVd8n1WBMRUXh7CR6Q==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-prettier-config/1.3.0/4f86fa4d394b5b7db46c01dcd2ff7a5efb4629c2}
+  '@josepanz/konnectere-prettier-config@1.5.0':
+    resolution: {integrity: sha512-k3v1SvDdKZi1p/asr2pNeK840/AN9yOVeRkbDMfA9OkkiSOtd/9/Gw9bmc5mdKZE1QyUZ1fpYDxjM6w7Ktv/tw==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-prettier-config/1.5.0/dddda581262d6dc79d79b3dc8fdff8588533fd84}
 
-  '@josepanz/konnectere-tsconfig@1.3.0':
-    resolution: {integrity: sha512-ceBmodC29CgFW6R++Un2r+AgWeqv2s7HpbQ/k5EUXirVhFLyJRph3yNEL5zoS0PeQ1MUPvIGUyW29EM3QAnaVg==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-tsconfig/1.3.0/b37980a915ff77eb23a61c307a47baf5a834e6bf}
+  '@josepanz/konnectere-tsconfig@1.5.0':
+    resolution: {integrity: sha512-LRwWFWiuPRIXGdpdWQcQeGpeAjsk9yWdCC03s7U4SQcrUbfDqBhAORMmGK8IoeT93B2PCoiJk6jB7BlYggcwNg==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-tsconfig/1.5.0/77ee5b302f353776b35ece6e67917001d77bc09f}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1338,6 +1338,9 @@ packages:
     resolution: {integrity: sha512-tlqY9xq5ukxTUZBmoOp+m61cqwQD5pHJtFY3Mn8CA8ps6yghLH/Hw8UPdqg4OLmFW3IFlcXnQNmo/dh8HzXYIQ==}
     engines: {node: '>=18'}
 
+  '@sonarsource/analyzer-commons-configurations@2.31.0-5284':
+    resolution: {integrity: sha512-ruk3blMs9BE9RNSp9LPpWZAIjxJmq4Cp00E3cELIHz7Kym3WxdWGRlKOMYLRQ5tJg/de7jN5AtEElY3bGIfTcw==}
+
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
@@ -1889,6 +1892,10 @@ packages:
   argv-formatter@1.0.0:
     resolution: {integrity: sha512-F2+Hkm9xFaRg+GkaNnbwXNDV5O6pnCFEmqyhvfC/Ic5LbgOWjJh3L+mN/s91rxVL3znE7DYVpW0GJFT+4YBgWw==}
 
+  aria-query@5.3.2:
+    resolution: {integrity: sha512-COROpnaoap1E2F000S62r6A60uHZnmlvomhfyT2DlTcrY1OrBKn2UhH7qn5wTC9zMvD0AY7csdPSNwKP+7WiQw==}
+    engines: {node: '>= 0.4'}
+
   asap@2.0.6:
     resolution: {integrity: sha512-BSHWgDSAiKs50o2Re8ppvp3seVHXSRM44cdSsT9FfNEUUZLOGWVCsiWaRPWM1Znn+mqZ1OfVZ3z3DWEzSp7hRA==}
 
@@ -1962,6 +1969,10 @@ packages:
 
   buffer-equal-constant-time@1.0.1:
     resolution: {integrity: sha512-zRpUiDwd/xk6ADqPMATG8vc9VPrkck7T07OIx0gnjmJAnHnTVXNQG3vfvWNuiZIkwu9KrKdA1iJKfsfTVxE6NA==}
+
+  builtin-modules@3.3.0:
+    resolution: {integrity: sha512-zhaCDicdLuWN5UbN5IMnFqNMhNfo919sH85y2/ea+5Yg9TsTkeZxpL+JLbp6cgYFS4sRLp3YV4S6yDuqVWHYOw==}
+    engines: {node: '>=6'}
 
   busboy@1.6.0:
     resolution: {integrity: sha512-8SFQbg/0hQ9xy3UNTB0YEnsNBbWfhf7RtnzpL7TkBiTBRfrQ9Fxcnz7VJsleJpyp6rVLvXiuORqjlHi5q+PYuA==}
@@ -2400,6 +2411,11 @@ packages:
     engines: {node: '>=18'}
     peerDependencies:
       eslint: ^3.0.0 || ^4.0.0 || ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0-0 || ^9.0.0 || ^10.0.0
+
+  eslint-plugin-sonarjs@4.2.3:
+    resolution: {integrity: sha512-yR0AflB1rmuHUYarKknnSi5Fc5uxwnkE/CdMiGLgQz2XnUt4Aj6oMyB9OfGkgZ+uhhbYxHFtReX0UpH1nZLn5A==}
+    peerDependencies:
+      eslint: ^8.0.0 || ^9.0.0 || ^10.0.0
 
   eslint-scope@9.1.3:
     resolution: {integrity: sha512-2xcpwhZm063GTeitwFjQM9AXfCFCNVJVMbvCmNbFs1H+Q8RTx/VkH3HvfvDmDAvg3xiThSTqZ7XcTMsLsHfitQ==}
@@ -3018,6 +3034,10 @@ packages:
     resolution: {integrity: sha512-MT/xP0CrubFRNLNKvxJ2BYfy53Zkm++5bX9dtuPbqAeQpTVe0MQTFhao8+Cp//EmJp244xt6Drw/GVEGCUj40g==}
     engines: {node: '>=12', npm: '>=6'}
 
+  jsx-ast-utils-x@0.1.0:
+    resolution: {integrity: sha512-eQQBjBnsVtGacsG9uJNB8qOr3yA8rga4wAaGG1qRcBzSIvfhERLrWxMAM1hp5fcS6Abo8M4+bUBTekYR0qTPQw==}
+    engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+
   jwa@2.0.1:
     resolution: {integrity: sha512-hRF04fqJIP8Abbkq5NKGN0Bbr3JxlQ+qhZufXVr0DvujKy93ZCbXZMHDL4EOtodSbCWxOqR8MS1tXA5hwqCXDg==}
 
@@ -3172,6 +3192,9 @@ packages:
 
   lodash.isstring@4.0.1:
     resolution: {integrity: sha512-0wJxfxH1wgO3GrbuP+dTTk7op+6L41QCXbGINEmD+ny/G/eCqGzxyCsh7159S+mgDDcoarnBw6PC1PS5+wUGgw==}
+
+  lodash.merge@4.6.2:
+    resolution: {integrity: sha512-0KpjqXRVvrYyCsX1swR/XTK0va6VQkQM6MNo7PqW77ByjAhoARA8EfrP1N4+KlKj8YS0ZUCtRT/YUuhyYDujIQ==}
 
   lodash.once@4.1.1:
     resolution: {integrity: sha512-Sb487aTOCr9drQVL8pIxOzVhafOjZN9UU54hiN8PU3uAiSV7lx1yYNpbNmex2PK6dSJoNTSJUUswT651yww3Mg==}
@@ -3868,8 +3891,16 @@ packages:
     resolution: {integrity: sha512-1qny3OExCf0UvUV/5wpYKf2YwPcOqXzkwKKSmKHiE6ZMQs5heeE/c8eXK+PNllPvmjgAbfnsbpkGZWy8cBpn9w==}
     engines: {node: '>=4'}
 
+  refa@0.12.1:
+    resolution: {integrity: sha512-J8rn6v4DBb2nnFqkqwy6/NnTYMcgLA+sLr0iIO41qpv0n+ngb7ksag2tMRl0inb1bbO/esUwzW1vbJi7K0sI0g==}
+    engines: {node: ^12.0.0 || ^14.0.0 || >=16.0.0}
+
   reflect-metadata@0.2.2:
     resolution: {integrity: sha512-urBwgfrvVP/eAyXx4hluJivBKzuEbSQs9rKWCrCkbSxNv8mxPcUZKeuoF3Uy4mJl3Lwprp6yy5/39VWigZ4K6Q==}
+
+  regexp-ast-analysis@0.7.1:
+    resolution: {integrity: sha512-sZuz1dYW/ZsfG17WSAG7eS85r5a0dDsvg+7BiiYR5o6lKCAtUrEwdmRmaGF6rwVj3LcmAeYkOWKEPlbPzN3Y3A==}
+    engines: {node: ^12.0.0 || ^14.0.0 || >=16.0.0}
 
   registry-auth-token@5.1.1:
     resolution: {integrity: sha512-P7B4+jq8DeD2nMsAcdfaqHbssgHtZ7Z5+++a5ask90fvmJ8p5je4mOa+wzu+DB4vQ5tdJV/xywY+UnVFeQLV5Q==}
@@ -3944,6 +3975,10 @@ packages:
 
   scheduler@0.28.0:
     resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
+
+  scslre@0.3.0:
+    resolution: {integrity: sha512-3A6sD0WYP7+QrjbfNA2FN3FsOaGGFoekCVgTyypy53gPxhbkCIjtO6YWgdrfM+n/8sI8JeXZOIxsHjMTNxQ4nQ==}
+    engines: {node: ^14.0.0 || >=16.0.0}
 
   secure-json-parse@4.1.1:
     resolution: {integrity: sha512-lnd81MQEZKjhW/Gd2TQqdd4XP6QYNdDW/EP+I7nTrFHP9y2LmaGPIHk9xsnzcOiEr1c39c/e84xFgGviQKBTRw==}
@@ -5074,9 +5109,9 @@ snapshots:
 
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
-  '@josepanz/konnectere-bff-kit@1.3.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)':
+  '@josepanz/konnectere-bff-kit@1.5.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)':
     dependencies:
-      '@josepanz/konnectere-contracts': 1.3.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+      '@josepanz/konnectere-contracts': 1.5.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       '@nestjs/common': 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
       '@nestjs/core': 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/platform-express@12.6.3)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       ioredis: 6.1.1(supports-color@8.1.1)
@@ -5087,20 +5122,21 @@ snapshots:
       - react-router
       - supports-color
 
-  '@josepanz/konnectere-commitlint-config@1.3.0':
+  '@josepanz/konnectere-commitlint-config@1.5.0':
     dependencies:
       '@commitlint/config-conventional': 21.3.0
 
-  '@josepanz/konnectere-contracts@1.3.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
+  '@josepanz/konnectere-contracts@1.5.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
     dependencies:
       react-router: 8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       zod: 4.6.7
 
-  '@josepanz/konnectere-eslint-config@1.3.0(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)':
+  '@josepanz/konnectere-eslint-config@1.5.0(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)':
     dependencies:
       '@eslint/js': 10.0.1(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))
       eslint: 10.17.0(jiti@2.7.0)(supports-color@8.1.1)
       eslint-plugin-react-hooks: 7.1.1(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)
+      eslint-plugin-sonarjs: 4.2.3(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))
       globals: 17.15.0
       typescript: 6.0.3
       typescript-eslint: 8.75.0(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3)
@@ -5108,9 +5144,9 @@ snapshots:
       - '@typescript/native'
       - supports-color
 
-  '@josepanz/konnectere-prettier-config@1.3.0': {}
+  '@josepanz/konnectere-prettier-config@1.5.0': {}
 
-  '@josepanz/konnectere-tsconfig@1.3.0': {}
+  '@josepanz/konnectere-tsconfig@1.5.0': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -5716,6 +5752,8 @@ snapshots:
 
   '@sindresorhus/merge-streams@4.0.0': {}
 
+  '@sonarsource/analyzer-commons-configurations@2.31.0-5284': {}
+
   '@standard-schema/spec@1.1.0': {}
 
   '@swc/core-darwin-arm64@1.16.30':
@@ -6255,6 +6293,8 @@ snapshots:
 
   argv-formatter@1.0.0: {}
 
+  aria-query@5.3.2: {}
+
   asap@2.0.6: {}
 
   asn1.js@5.4.1:
@@ -6332,6 +6372,8 @@ snapshots:
       update-browserslist-db: 1.4.0(browserslist@4.29.6)
 
   buffer-equal-constant-time@1.0.1: {}
+
+  builtin-modules@3.3.0: {}
 
   busboy@1.6.0:
     dependencies:
@@ -6749,6 +6791,25 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  eslint-plugin-sonarjs@4.2.3(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1)):
+    dependencies:
+      '@eslint-community/regexpp': 4.12.4
+      '@sonarsource/analyzer-commons-configurations': 2.31.0-5284
+      aria-query: 5.3.2
+      builtin-modules: 3.3.0
+      bytes: 3.1.2
+      eslint: 10.17.0(jiti@2.7.0)(supports-color@8.1.1)
+      functional-red-black-tree: 1.0.1
+      globals: 17.15.0
+      jsx-ast-utils-x: 0.1.0
+      lodash.merge: 4.6.2
+      minimatch: 11.0.12
+      scslre: 0.3.0
+      semver: 7.8.6
+      ts-api-utils: 2.5.0(typescript@6.0.3)
+      typescript: 6.0.3
+      yaml: 2.9.1
+
   eslint-scope@9.1.3:
     dependencies:
       '@types/estree': 1.0.11
@@ -7080,8 +7141,7 @@ snapshots:
 
   function-timeout@1.0.2: {}
 
-  functional-red-black-tree@1.0.1:
-    optional: true
+  functional-red-black-tree@1.0.1: {}
 
   gaxios@7.3.1(supports-color@8.1.1):
     dependencies:
@@ -7472,6 +7532,8 @@ snapshots:
       semver: 7.8.6
     optional: true
 
+  jsx-ast-utils-x@0.1.0: {}
+
   jwa@2.0.1:
     dependencies:
       buffer-equal-constant-time: 1.0.1
@@ -7613,6 +7675,8 @@ snapshots:
   lodash.isplainobject@4.0.6: {}
 
   lodash.isstring@4.0.1: {}
+
+  lodash.merge@4.6.2: {}
 
   lodash.once@4.1.1:
     optional: true
@@ -8224,7 +8288,16 @@ snapshots:
 
   redis-errors@1.2.0: {}
 
+  refa@0.12.1:
+    dependencies:
+      '@eslint-community/regexpp': 4.12.4
+
   reflect-metadata@0.2.2: {}
+
+  regexp-ast-analysis@0.7.1:
+    dependencies:
+      '@eslint-community/regexpp': 4.12.4
+      refa: 0.12.1
 
   registry-auth-token@5.1.1:
     dependencies:
@@ -8303,6 +8376,12 @@ snapshots:
   safer-buffer@2.1.2: {}
 
   scheduler@0.28.0: {}
+
+  scslre@0.3.0:
+    dependencies:
+      '@eslint-community/regexpp': 4.12.4
+      refa: 0.12.1
+      regexp-ast-analysis: 0.7.1
 
   secure-json-parse@4.1.1: {}
 
@@ -8893,8 +8972,7 @@ snapshots:
 
   yallist@3.1.1: {}
 
-  yaml@2.9.1:
-    optional: true
+  yaml@2.9.1: {}
 
   yargs-parser@20.2.9: {}
 

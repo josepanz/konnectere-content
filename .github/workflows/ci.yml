@@ -20,6 +20,16 @@ permissions:
   packages: read
 
 jobs:
+  # Seguridad y calidad (ADR 0014): gitleaks, Trivy fs y jscpd siempre; CodeQL, dependency-review, subida SARIF y
+  # SonarCloud con toggles (públicos o variable del repo). Detalle en security.yml.
+  security:
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+      pull-requests: write
+    secrets: inherit
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15

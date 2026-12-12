@@ -387,10 +387,12 @@ describe('push', () => {
 describe('API admin (permisos)', () => {
   const as = (
     t: TestApp,
-    method: 'get' | 'post' | 'put' | 'delete',
-    path: string,
-    sid: string,
-    body?: object,
+    ...[method, path, sid, body]: [
+      method: 'get' | 'post' | 'put' | 'delete',
+      path: string,
+      sid: string,
+      body?: object,
+    ]
   ) => {
     const req = api(t)[method](`${P}${path}`).set('Cookie', cookie(sid));
     if (method !== 'get') req.set('X-CSRF-Token', CSRF);
@@ -612,6 +614,29 @@ describe('API admin (permisos)', () => {
   });
 });
 
+interface StreamState {
+  buffer: string;
+  waiters: { text: string; done: () => void }[];
+}
+
+/** Resuelve cuando el buffer del stream contiene `text`; falla por timeout con lo recibido hasta entonces. */
+function waitForText(state: StreamState, text: string, ms: number): Promise<void> {
+  return new Promise<void>((ok, fail) => {
+    if (state.buffer.includes(text)) return ok();
+    const timer = setTimeout(
+      () => fail(new Error(`timeout esperando "${text}"; recibido: ${state.buffer}`)),
+      ms,
+    );
+    state.waiters.push({
+      text,
+      done: () => {
+        clearTimeout(timer);
+        ok();
+      },
+    });
+  });
+}
+
 /** Cliente SSE mínimo sobre http (supertest no sirve para streams infinitos). */
 function openStream(app: NestExpressApplication, sid: string) {
   const { port } = app.getHttpServer().address() as AddressInfo;
@@ -623,16 +648,15 @@ function openStream(app: NestExpressApplication, sid: string) {
     closed: () => boolean;
     close: () => void;
   }>((resolve, reject) => {
+    const state: StreamState = { buffer: '', waiters: [] };
     const req = http.get(
       { port, path: `${P}/notifications/me/stream`, headers: { Cookie: cookie(sid) } },
       (res) => {
-        let buffer = '';
         let ended = false;
-        const waiters: { text: string; done: () => void }[] = [];
         res.setEncoding('utf8');
         res.on('data', (chunk: string) => {
-          buffer += chunk;
-          for (const w of [...waiters]) if (buffer.includes(w.text)) w.done();
+          state.buffer += chunk;
+          for (const w of [...state.waiters]) if (state.buffer.includes(w.text)) w.done();
         });
         res.on('end', () => {
           ended = true;
@@ -640,23 +664,9 @@ function openStream(app: NestExpressApplication, sid: string) {
         resolve({
           status: res.statusCode ?? 0,
           headers: res.headers,
-          read: () => buffer,
+          read: () => state.buffer,
           closed: () => ended,
-          waitFor: (text, ms = 3000) =>
-            new Promise<void>((ok, fail) => {
-              if (buffer.includes(text)) return ok();
-              const timer = setTimeout(
-                () => fail(new Error(`timeout esperando "${text}"; recibido: ${buffer}`)),
-                ms,
-              );
-              waiters.push({
-                text,
-                done: () => {
-                  clearTimeout(timer);
-                  ok();
-                },
-              });
-            }),
+          waitFor: (text, ms = 3000) => waitForText(state, text, ms),
           close: () => req.destroy(),
         });
       },
