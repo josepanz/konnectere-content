@@ -1,3 +1,15 @@
+## [1.1.1](https://github.com/josepanz/konnectere-content/compare/v1.1.0...v1.1.1) (2026-12-12)
+
+### Bug Fixes
+
+* **ci:** actions a su último major (platform 1.3.3) ([6c8e2a5](https://github.com/josepanz/konnectere-content/commit/6c8e2a5d7fa889d941acf161b50f08b5cd866453))
+
+## [1.1.1-next.1](https://github.com/josepanz/konnectere-content/compare/v1.1.0...v1.1.1-next.1) (2026-12-12)
+
+### Bug Fixes
+
+* **ci:** actions a su último major (platform 1.3.3) ([6c8e2a5](https://github.com/josepanz/konnectere-content/commit/6c8e2a5d7fa889d941acf161b50f08b5cd866453))
+
 ## [1.1.1-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.1.0...v1.1.1-beta.1) (2026-12-12)
 
 ### Bug Fixes
