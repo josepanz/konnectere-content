@@ -55,7 +55,8 @@ RUN --mount=type=secret,id=npm_token \
          \( -name '*.sqlite.*' -o -name '*.mysql.*' -o -name '*.sqlserver.*' -o -name '*.cockroachdb.*' \) -delete \
     && find node_modules/.pnpm -name '*.map' -delete
 
-# --- migrate-deps: sólo la CLI de Prisma y su cierre de dependencias, derivado del mismo lockfile ---
+# --- migrate-deps: sólo la CLI de Prisma y su cierre de dependencias. Reusa las versiones del lockfile (hay un
+# manifiesto distinto, así que no puede ser --frozen-lockfile) y el store ya descargado; sólo consulta el registro por metadatos ---
 FROM deps AS migrate-deps
 COPY package.json ./
 RUN --mount=type=secret,id=npm_token \
@@ -65,7 +66,7 @@ RUN --mount=type=secret,id=npm_token \
     fi; \
     node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));const v=p.devDependencies.prisma;\
 fs.writeFileSync('package.json',JSON.stringify({name:'migrate',version:'0.0.0',private:true,type:'module',dependencies:{prisma:v}}))" \
-    && pnpm install --no-frozen-lockfile --offline --prod \
+    && pnpm install --no-frozen-lockfile --prefer-offline --prod \
     && find node_modules/.pnpm -name '*.map' -delete
 
 # --- rootfs: Node + tini sin npm, corepack ni yarn (no se usan en runtime); se aplana en una sola capa ---
