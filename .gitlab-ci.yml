@@ -111,10 +111,14 @@ test:
 build:
   extends: .setup
   stage: build
-  script: [pnpm build]
+  script:
+    - pnpm build
+    # Presupuesto de bundle (opcional, como en GitHub): se activa al agregar bundle-budget.json y scripts/check-bundle-size.mjs.
+    - '[ ! -f bundle-budget.json ] || [ ! -f scripts/check-bundle-size.mjs ] || node scripts/check-bundle-size.mjs'
   artifacts:
     expire_in: 1 day
-    paths: [dist/]
+    paths:
+      - dist/
 
 release:
   extends: .setup
