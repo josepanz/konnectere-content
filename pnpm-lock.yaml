@@ -189,11 +189,11 @@ importers:
   .:
     dependencies:
       '@konnectere/bff-kit':
-        specifier: npm:@josepanz/konnectere-bff-kit@^1.2.0
-        version: '@josepanz/konnectere-bff-kit@1.2.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)'
+        specifier: npm:@josepanz/konnectere-bff-kit@^1.3.0
+        version: '@josepanz/konnectere-bff-kit@1.3.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)'
       '@konnectere/contracts':
-        specifier: npm:@josepanz/konnectere-contracts@^1.2.0
-        version: '@josepanz/konnectere-contracts@1.2.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))'
+        specifier: npm:@josepanz/konnectere-contracts@^1.3.0
+        version: '@josepanz/konnectere-contracts@1.3.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))'
       '@nestjs/common':
         specifier: 12.6.3
         version: 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
@@ -224,9 +224,6 @@ importers:
       cron:
         specifier: 4.4.0
         version: 4.4.0
-      firebase-admin:
-        specifier: 14.6.0
-        version: 14.6.0(supports-color@8.1.1)
       helmet:
         specifier: 9.0.0
         version: 9.0.0
@@ -268,17 +265,17 @@ importers:
         specifier: 21.3.0
         version: 21.3.0(conventional-commits-filter@6.0.1)(conventional-commits-parser@7.1.5)(typescript@7.0.2)
       '@konnectere/commitlint-config':
-        specifier: npm:@josepanz/konnectere-commitlint-config@^1.2.0
-        version: '@josepanz/konnectere-commitlint-config@1.2.0'
+        specifier: npm:@josepanz/konnectere-commitlint-config@^1.3.0
+        version: '@josepanz/konnectere-commitlint-config@1.3.0'
       '@konnectere/eslint-config':
-        specifier: npm:@josepanz/konnectere-eslint-config@^1.2.0
-        version: '@josepanz/konnectere-eslint-config@1.2.0(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)'
+        specifier: npm:@josepanz/konnectere-eslint-config@^1.3.0
+        version: '@josepanz/konnectere-eslint-config@1.3.0(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)'
       '@konnectere/prettier-config':
-        specifier: npm:@josepanz/konnectere-prettier-config@^1.2.0
-        version: '@josepanz/konnectere-prettier-config@1.2.0'
+        specifier: npm:@josepanz/konnectere-prettier-config@^1.3.0
+        version: '@josepanz/konnectere-prettier-config@1.3.0'
       '@konnectere/tsconfig':
-        specifier: npm:@josepanz/konnectere-tsconfig@^1.2.0
-        version: '@josepanz/konnectere-tsconfig@1.2.0'
+        specifier: npm:@josepanz/konnectere-tsconfig@^1.3.0
+        version: '@josepanz/konnectere-tsconfig@1.3.0'
       '@nestjs/testing':
         specifier: 12.6.3
         version: 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@nestjs/platform-express@12.6.3)
@@ -351,6 +348,10 @@ importers:
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.10.1)(@vitest/coverage-v8@5.1.2)(vite@8.4.2(@types/node@24.10.1)(jiti@2.7.0)(yaml@2.9.1))
+    optionalDependencies:
+      firebase-admin:
+        specifier: 14.6.0
+        version: 14.6.0(supports-color@8.1.1)
 
 packages:
 
@@ -690,32 +691,32 @@ packages:
   '@isaacs/nonrecursive-glob-match@1.1.0':
     resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
 
-  '@josepanz/konnectere-bff-kit@1.2.0':
-    resolution: {integrity: sha512-Mf8HCYNGDD6CvVrvKF3iypaCVRBPsBYQQSYkGDT7Sm33X/h7XKEfcNFJnzWFsU+BKl1Wz/UXEnG8vUWZ2AjZpg==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-bff-kit/1.2.0/7b8c5beb35664e6a3727c2c1aa430649e11f49b6}
+  '@josepanz/konnectere-bff-kit@1.3.0':
+    resolution: {integrity: sha512-KR/rzpC+jVNwrW1vsr8ag8Xr7fNq0bo6RY3C5/JYn/4H9ShVK1FsBZqEIUVna3RXZ4bZFYMSBeFGLtYJcpZmYg==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-bff-kit/1.3.0/b617687263cbc394c92da5eb0b36646def3e22fa}
     peerDependencies:
       '@nestjs/common': ^12.6.0
       '@nestjs/core': ^12.6.0
       reflect-metadata: ^0.2.2
       rxjs: ^7.8.0
 
-  '@josepanz/konnectere-commitlint-config@1.2.0':
-    resolution: {integrity: sha512-8C8VCqVoauxfh+VwD8D3kz5pu2Y2cCdAchAWylKQ7y488GWQNgY5nKPj63cbeX1LcvftZdm1P7I5DxYwlgHmmA==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-commitlint-config/1.2.0/99d04e1f5800eae72573994f18bba202ec8eaf65}
+  '@josepanz/konnectere-commitlint-config@1.3.0':
+    resolution: {integrity: sha512-/AS/x3mzPqv05e8kWwwqEQEozOveLLeJQyRXG0Zg5euCMrncqMk3eFoKP1ofrIyy9A6Ia81GZjhqfnBUxRfv7A==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-commitlint-config/1.3.0/557570703649e9080caa6b304f995d231cfc3b5b}
 
-  '@josepanz/konnectere-contracts@1.2.0':
-    resolution: {integrity: sha512-ziCXOuYOPMEzu0IRX8V5cWr6B8gp0D57RkkIUQSw+ugzpoYxONprYr0VeEVkBreXFgYNlrqvInNa5DgbqSlldA==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-contracts/1.2.0/ac88fec78a7ad70ae87a1062139ef5a690ed4bb7}
+  '@josepanz/konnectere-contracts@1.3.0':
+    resolution: {integrity: sha512-mSHi1MOVDHE2TBrEivpai+U0MaL99zpQsLJMtbpAtgURWQvyxUvDi3M2FiTsYIFWyG87VRT+UpOv9U+sA2TicA==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-contracts/1.3.0/fd36e3ded685c6bd78d508e4232066e9f64369f5}
     peerDependencies:
       react-router: ^8.5.0
 
-  '@josepanz/konnectere-eslint-config@1.2.0':
-    resolution: {integrity: sha512-vUtLMQyIDxyhQwnRNurKs0igepeLxNrovcI+TyxwRhSN7oMbN8HTBUsR/lO8+lBgDU3+nAD+9m8HDdGdRMW3MQ==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-eslint-config/1.2.0/4116c73b02c16e9ad7d089fbd7518d756ef2b613}
+  '@josepanz/konnectere-eslint-config@1.3.0':
+    resolution: {integrity: sha512-WOMNvpV28HK9xCxu3tVHS/EWhZQsRJZE/W6EMKTh1J+G2i3lMQsALyA+khcLIEY33SDuI2Gl7iQK6Ik5WBmhOA==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-eslint-config/1.3.0/cfd1955fd319578cf6a2e2073d9c9614835c2fab}
     peerDependencies:
       eslint: ^10.0.0
 
-  '@josepanz/konnectere-prettier-config@1.2.0':
-    resolution: {integrity: sha512-dPaAJjEQhYoWcVxwBG2S1fr0rM6ZpglhNsVJZWwDLxHKKIcBhBjL612xXrtqtRHKXrQG84dwB+1gg8M3k0kVSQ==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-prettier-config/1.2.0/50948027d9756e629d1e8a9026c5a89c3ee1536a}
+  '@josepanz/konnectere-prettier-config@1.3.0':
+    resolution: {integrity: sha512-dxaMYoV689btxHdpFWgQ/ncgz/dP2lZJtVaX9qniFa9ax8Jk0HSM4bKqVZlN1/KUZIKIHVd8n1WBMRUXh7CR6Q==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-prettier-config/1.3.0/4f86fa4d394b5b7db46c01dcd2ff7a5efb4629c2}
 
-  '@josepanz/konnectere-tsconfig@1.2.0':
-    resolution: {integrity: sha512-ZTUMfBycbn63Ujt5x2DWDUSB3ByvQQODPe+nhPkTuuU7azbpdS+jnTnZlIV6CphHwzKnVOfHU3JScgArWtT3rw==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-tsconfig/1.2.0/553cfdeb581a69788f233ce5e99ba9a7b6e0d7bb}
+  '@josepanz/konnectere-tsconfig@1.3.0':
+    resolution: {integrity: sha512-ceBmodC29CgFW6R++Un2r+AgWeqv2s7HpbQ/k5EUXirVhFLyJRph3yNEL5zoS0PeQ1MUPvIGUyW29EM3QAnaVg==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-tsconfig/1.3.0/b37980a915ff77eb23a61c307a47baf5a834e6bf}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -4931,20 +4932,25 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@fastify/busboy@3.2.7': {}
+  '@fastify/busboy@3.2.7':
+    optional: true
 
-  '@firebase/app-check-interop-types@0.3.6': {}
+  '@firebase/app-check-interop-types@0.3.6':
+    optional: true
 
   '@firebase/app-types@0.9.6':
     dependencies:
       '@firebase/logger': 0.5.2
+    optional: true
 
-  '@firebase/auth-interop-types@0.2.6': {}
+  '@firebase/auth-interop-types@0.2.6':
+    optional: true
 
   '@firebase/component@0.7.6':
     dependencies:
       '@firebase/util': 1.15.4
       tslib: 2.9.1
+    optional: true
 
   '@firebase/database-compat@2.1.9':
     dependencies:
@@ -4954,11 +4960,13 @@ snapshots:
       '@firebase/logger': 0.5.2
       '@firebase/util': 1.15.4
       tslib: 2.9.1
+    optional: true
 
   '@firebase/database-types@1.0.23':
     dependencies:
       '@firebase/app-types': 0.9.6
       '@firebase/util': 1.15.4
+    optional: true
 
   '@firebase/database@1.1.7':
     dependencies:
@@ -4969,14 +4977,17 @@ snapshots:
       '@firebase/util': 1.15.4
       faye-websocket: 0.11.4
       tslib: 2.9.1
+    optional: true
 
   '@firebase/logger@0.5.2':
     dependencies:
       tslib: 2.9.1
+    optional: true
 
   '@firebase/util@1.15.4':
     dependencies:
       tslib: 2.9.1
+    optional: true
 
   '@google-cloud/firestore-api@0.7.1(supports-color@8.1.1)':
     dependencies:
@@ -5063,9 +5074,9 @@ snapshots:
 
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
-  '@josepanz/konnectere-bff-kit@1.2.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)':
+  '@josepanz/konnectere-bff-kit@1.3.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)':
     dependencies:
-      '@josepanz/konnectere-contracts': 1.2.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+      '@josepanz/konnectere-contracts': 1.3.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       '@nestjs/common': 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
       '@nestjs/core': 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/platform-express@12.6.3)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       ioredis: 6.1.1(supports-color@8.1.1)
@@ -5076,16 +5087,16 @@ snapshots:
       - react-router
       - supports-color
 
-  '@josepanz/konnectere-commitlint-config@1.2.0':
+  '@josepanz/konnectere-commitlint-config@1.3.0':
     dependencies:
       '@commitlint/config-conventional': 21.3.0
 
-  '@josepanz/konnectere-contracts@1.2.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
+  '@josepanz/konnectere-contracts@1.3.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
     dependencies:
       react-router: 8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       zod: 4.6.7
 
-  '@josepanz/konnectere-eslint-config@1.2.0(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)':
+  '@josepanz/konnectere-eslint-config@1.3.0(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)':
     dependencies:
       '@eslint/js': 10.0.1(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))
       eslint: 10.17.0(jiti@2.7.0)(supports-color@8.1.1)
@@ -5097,9 +5108,9 @@ snapshots:
       - '@typescript/native'
       - supports-color
 
-  '@josepanz/konnectere-prettier-config@1.2.0': {}
+  '@josepanz/konnectere-prettier-config@1.3.0': {}
 
-  '@josepanz/konnectere-tsconfig@1.2.0': {}
+  '@josepanz/konnectere-tsconfig@1.3.0': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -5850,6 +5861,7 @@ snapshots:
     dependencies:
       '@types/ms': 2.1.0
       '@types/node': 24.10.1
+    optional: true
 
   '@types/lodash@4.17.28': {}
 
@@ -5857,7 +5869,8 @@ snapshots:
 
   '@types/methods@1.1.4': {}
 
-  '@types/ms@2.1.0': {}
+  '@types/ms@2.1.0':
+    optional: true
 
   '@types/node@24.10.1':
     dependencies:
@@ -6185,7 +6198,8 @@ snapshots:
 
   acorn@8.19.0: {}
 
-  agent-base@7.1.4: {}
+  agent-base@7.1.4:
+    optional: true
 
   agent-base@9.0.0: {}
 
@@ -6271,7 +6285,8 @@ snapshots:
 
   balanced-match@4.0.4: {}
 
-  base64-js@1.5.1: {}
+  base64-js@1.5.1:
+    optional: true
 
   baseline-browser-mapping@2.11.43: {}
 
@@ -6279,7 +6294,8 @@ snapshots:
 
   better-result@2.10.0: {}
 
-  bignumber.js@9.3.1: {}
+  bignumber.js@9.3.1:
+    optional: true
 
   bn.js@4.12.5: {}
 
@@ -6587,7 +6603,8 @@ snapshots:
     dependencies:
       d3-array: 3.2.4
 
-  data-uri-to-buffer@4.0.1: {}
+  data-uri-to-buffer@4.0.1:
+    optional: true
 
   dateformat@4.6.3: {}
 
@@ -6882,7 +6899,8 @@ snapshots:
 
   exsolve@1.2.0: {}
 
-  extend@3.0.2: {}
+  extend@3.0.2:
+    optional: true
 
   fast-check@3.23.2:
     dependencies:
@@ -6925,6 +6943,7 @@ snapshots:
   faye-websocket@0.11.4:
     dependencies:
       websocket-driver: 0.8.3
+    optional: true
 
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
@@ -6934,6 +6953,7 @@ snapshots:
     dependencies:
       node-domexception: 1.0.0
       web-streams-polyfill: 3.3.3
+    optional: true
 
   figures@2.0.0:
     dependencies:
@@ -7009,6 +7029,7 @@ snapshots:
       - '@firebase/app'
       - '@firebase/app-compat'
       - supports-color
+    optional: true
 
   flat-cache@6.1.23:
     dependencies:
@@ -7034,6 +7055,7 @@ snapshots:
   formdata-polyfill@4.0.10:
     dependencies:
       fetch-blob: 3.2.0
+    optional: true
 
   formidable@3.5.4:
     dependencies:
@@ -7077,6 +7099,7 @@ snapshots:
       node-fetch: 3.3.2
     transitivePeerDependencies:
       - supports-color
+    optional: true
 
   gcp-metadata@9.3.0(supports-color@8.1.1):
     dependencies:
@@ -7085,6 +7108,7 @@ snapshots:
       json-bigint: 1.0.0
     transitivePeerDependencies:
       - supports-color
+    optional: true
 
   generate-function@2.3.1:
     dependencies:
@@ -7156,6 +7180,7 @@ snapshots:
       jws: 4.0.1
     transitivePeerDependencies:
       - supports-color
+    optional: true
 
   google-gax@6.18.0(supports-color@8.1.1):
     dependencies:
@@ -7174,7 +7199,8 @@ snapshots:
       - supports-color
     optional: true
 
-  google-logging-utils@2.4.0: {}
+  google-logging-utils@2.4.0:
+    optional: true
 
   gopd@1.2.0: {}
 
@@ -7245,7 +7271,8 @@ snapshots:
       statuses: 2.0.2
       toidentifier: 1.0.1
 
-  http-parser-js@0.5.10: {}
+  http-parser-js@0.5.10:
+    optional: true
 
   http-proxy-agent@7.0.2(supports-color@8.1.1):
     dependencies:
@@ -7272,6 +7299,7 @@ snapshots:
       debug: 4.4.3(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
+    optional: true
 
   https-proxy-agent@9.1.0(supports-color@8.1.1):
     dependencies:
@@ -7408,6 +7436,7 @@ snapshots:
   json-bigint@1.0.0:
     dependencies:
       bignumber.js: 9.3.1
+    optional: true
 
   json-parse-better-errors@1.0.2: {}
 
@@ -7441,6 +7470,7 @@ snapshots:
       lodash.once: 4.1.1
       ms: 2.1.3
       semver: 7.8.6
+    optional: true
 
   jwa@2.0.1:
     dependencies:
@@ -7458,6 +7488,7 @@ snapshots:
       lru-memoizer: 3.0.0
     transitivePeerDependencies:
       - supports-color
+    optional: true
 
   jws@4.0.1:
     dependencies:
@@ -7522,7 +7553,8 @@ snapshots:
       lightningcss-win32-arm64-msvc: 1.33.0
       lightningcss-win32-x64-msvc: 1.33.0
 
-  limiter@1.1.5: {}
+  limiter@1.1.5:
+    optional: true
 
   lines-and-columns@1.2.4: {}
 
@@ -7561,23 +7593,29 @@ snapshots:
 
   lodash.capitalize@4.2.1: {}
 
-  lodash.clonedeep@4.5.0: {}
+  lodash.clonedeep@4.5.0:
+    optional: true
 
   lodash.escaperegexp@4.1.2: {}
 
-  lodash.includes@4.3.0: {}
+  lodash.includes@4.3.0:
+    optional: true
 
-  lodash.isboolean@3.0.3: {}
+  lodash.isboolean@3.0.3:
+    optional: true
 
-  lodash.isinteger@4.0.4: {}
+  lodash.isinteger@4.0.4:
+    optional: true
 
-  lodash.isnumber@3.0.3: {}
+  lodash.isnumber@3.0.3:
+    optional: true
 
   lodash.isplainobject@4.0.6: {}
 
   lodash.isstring@4.0.1: {}
 
-  lodash.once@4.1.1: {}
+  lodash.once@4.1.1:
+    optional: true
 
   lodash.uniqby@4.7.0: {}
 
@@ -7597,6 +7635,7 @@ snapshots:
     dependencies:
       lodash.clonedeep: 4.5.0
       lru-cache: 11.6.0
+    optional: true
 
   lru.min@1.1.5: {}
 
@@ -7728,7 +7767,8 @@ snapshots:
       pino-http: 11.0.0
       rxjs: 7.8.2
 
-  node-domexception@1.0.0: {}
+  node-domexception@1.0.0:
+    optional: true
 
   node-emoji@2.2.0:
     dependencies:
@@ -7742,6 +7782,7 @@ snapshots:
       data-uri-to-buffer: 4.0.1
       fetch-blob: 3.2.0
       formdata-polyfill: 4.0.10
+    optional: true
 
   node-releases@2.0.69: {}
 
@@ -8802,7 +8843,8 @@ snapshots:
       - kerberos
       - supports-color
 
-  web-streams-polyfill@3.3.3: {}
+  web-streams-polyfill@3.3.3:
+    optional: true
 
   web-worker@1.5.0: {}
 
@@ -8813,8 +8855,10 @@ snapshots:
       http-parser-js: 0.5.10
       safe-buffer: 5.2.1
       websocket-extensions: 0.3.0
+    optional: true
 
-  websocket-extensions@0.3.0: {}
+  websocket-extensions@0.3.0:
+    optional: true
 
   which-command@0.1.0: {}
 
