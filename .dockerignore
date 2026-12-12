@@ -1,0 +1,14 @@
+node_modules
+dist
+coverage
+.git
+.github
+.gitlab
+.husky
+.agents
+.env*
+*.log
+Dockerfile*
+docker-compose*.yml
+k8s
+test/qa

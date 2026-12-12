@@ -1,0 +1,9 @@
+{
+  "extends": "@konnectere/tsconfig/nest.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["src", "test", "prisma.config.ts", "vitest.config.ts", "eslint.config.js"]
+}

@@ -1,0 +1,86 @@
+# Plantilla Konnectere: release con semantic-release (master = estable, qa = rc, develop = dev).
+# App (web/bff): sólo tag + CHANGELOG; construye la imagen (docker.yml) y, si existe k8s/, despliega
+# (deploy.yml se saltea solo si falta el secret KUBE_CONFIG_B64).
+name: Release
+
+on:
+  push:
+    branches: [master, qa, develop]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  packages: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      released: ${{ steps.release.outputs.released }}
+      version: ${{ steps.release.outputs.version }}
+      has_docker: ${{ steps.detect.outputs.has_docker }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          # semantic-release 26 exige Node >= 26.13 (el runtime de la app sigue en Node 24).
+          node-version: 26
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: '@josepanz'
+      - run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      - run: pnpm build
+      - name: Detectar Dockerfile
+        id: detect
+        run: echo "has_docker=$([ -f Dockerfile ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: semantic-release
+        id: release
+        run: |
+          before="$(git rev-parse HEAD)"
+          pnpm exec semantic-release
+          git pull --ff-only
+          after="$(git rev-parse HEAD)"
+          if [ "$before" != "$after" ]; then released=true; else released=false; fi
+          echo "released=$released" >> "$GITHUB_OUTPUT"
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  docker:
+    needs: release
+    if: needs.release.outputs.released == 'true' && needs.release.outputs.has_docker == 'true'
+    uses: ./.github/workflows/docker.yml
+    with:
+      ref: ${{ github.ref_name }}
+      version: ${{ needs.release.outputs.version }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    secrets: inherit
+
+  deploy:
+    needs: [release, docker]
+    if: needs.release.outputs.released == 'true' && needs.release.outputs.has_docker == 'true'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      ref: ${{ github.ref_name }}
+      version: ${{ needs.release.outputs.version }}
+    permissions:
+      contents: read
+    secrets: inherit

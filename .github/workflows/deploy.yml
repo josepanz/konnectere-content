@@ -1,0 +1,67 @@
+# Plantilla Konnectere: despliegue con kustomize por ambiente (develop -> develop, qa -> qa, master -> production).
+# Se saltea de forma limpia (job verde) si no existe el secret KUBE_CONFIG_B64.
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Rama / ambiente
+        type: choice
+        options: [develop, qa, master]
+        default: develop
+      version:
+        description: Versión de la imagen (sin v)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.ref == 'master' && 'production' || inputs.ref }}
+    env:
+      KUBE_CONFIG_B64: ${{ secrets.KUBE_CONFIG_B64 }}
+    steps:
+      - name: Verificar credenciales de cluster
+        id: gate
+        run: |
+          if [ -z "$KUBE_CONFIG_B64" ]; then
+            echo "KUBE_CONFIG_B64 no configurado: se omite el despliegue."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.enabled == 'true'
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Preparar kubeconfig
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          mkdir -p "$HOME/.kube"
+          echo "$KUBE_CONFIG_B64" | base64 -d > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+      - name: Fijar imagen y aplicar
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          case "${{ inputs.ref }}" in
+            master) overlay=production ;;
+            *) overlay="${{ inputs.ref }}" ;;
+          esac
+          cd "k8s/overlays/$overlay"
+          kubectl kustomize . >/dev/null
+          kustomize edit set image "app=ghcr.io/${{ github.repository }}:${{ inputs.version }}"
+          kubectl apply -k .
+          kubectl rollout status -k . --timeout=180s

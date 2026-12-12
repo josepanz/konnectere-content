@@ -1,0 +1,8 @@
+node_modules
+dist
+coverage
+.env
+.env.local
+src/generated
+*.log
+.DS_Store
