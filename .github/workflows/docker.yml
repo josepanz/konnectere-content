@@ -34,6 +34,7 @@ permissions:
   packages: write
   id-token: write
   attestations: write
+  security-events: write
 
 jobs:
   image:
@@ -61,6 +62,58 @@ jobs:
             type=raw,value=next,enable=${{ inputs.ref == 'qa' }}
             type=raw,value=beta,enable=${{ inputs.ref == 'develop' }}
             type=sha,format=short
+      # Escaneo previo al push (Trivy image, ADR 0014): construye local (sin SBOM/provenance, que no se pueden cargar),
+      # falla ante HIGH/CRITICAL con fix disponible y sólo entonces se publica. La caché deja el build final casi gratis.
+      - name: Construir imagen para escanear
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: runtime
+          load: true
+          tags: scan-runtime:ci
+          platforms: linux/amd64
+          cache-from: type=gha,scope=runtime
+          cache-to: type=gha,scope=runtime,mode=max
+          secrets: |
+            npm_token=${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Trivy image imagen (SARIF)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: scan-runtime:ci
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: sarif
+          limit-severities-for-sarif: true
+          output: trivy-runtime.sarif
+          exit-code: '0'
+      - name: Subir SARIF de Trivy (imagen)
+        if: github.event.repository.private == false || vars.SECURITY_SARIF_UPLOAD == 'true'
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-runtime.sarif
+          category: trivy-image-runtime
+      - name: Trivy image imagen (gate)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: scan-runtime:ci
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: table
+          output: trivy-runtime.txt
+          exit-code: '1'
+      - name: Resumen de Trivy (imagen)
+        if: always()
+        run: |
+          {
+            echo '### Trivy image imagen (HIGH, CRITICAL con fix)'
+            echo '```'
+            cat trivy-runtime.txt 2>/dev/null || echo 'sin salida'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - id: build
         uses: docker/build-push-action@v7
         with:
@@ -95,6 +148,58 @@ jobs:
             type=raw,value=next,enable=${{ inputs.ref == 'qa' }}
             type=raw,value=beta,enable=${{ inputs.ref == 'develop' }}
             type=sha,format=short
+      # Escaneo previo al push (Trivy image, ADR 0014): construye local (sin SBOM/provenance, que no se pueden cargar),
+      # falla ante HIGH/CRITICAL con fix disponible y sólo entonces se publica. La caché deja el build final casi gratis.
+      - name: Construir imagen de migraciones para escanear
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: migrate
+          load: true
+          tags: scan-migrate:ci
+          platforms: linux/amd64
+          cache-from: type=gha,scope=migrate
+          cache-to: type=gha,scope=migrate,mode=max
+          secrets: |
+            npm_token=${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Trivy image imagen de migraciones (SARIF)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: scan-migrate:ci
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: sarif
+          limit-severities-for-sarif: true
+          output: trivy-migrate.sarif
+          exit-code: '0'
+      - name: Subir SARIF de Trivy (imagen de migraciones)
+        if: github.event.repository.private == false || vars.SECURITY_SARIF_UPLOAD == 'true'
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-migrate.sarif
+          category: trivy-image-migrate
+      - name: Trivy image imagen de migraciones (gate)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: scan-migrate:ci
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: table
+          output: trivy-migrate.txt
+          exit-code: '1'
+      - name: Resumen de Trivy (imagen de migraciones)
+        if: always()
+        run: |
+          {
+            echo '### Trivy image imagen de migraciones (HIGH, CRITICAL con fix)'
+            echo '```'
+            cat trivy-migrate.txt 2>/dev/null || echo 'sin salida'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - id: build-migrate
         uses: docker/build-push-action@v7
         with:
