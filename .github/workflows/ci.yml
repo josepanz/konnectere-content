@@ -32,6 +32,8 @@ jobs:
         run: pnpm install --frozen-lockfile
         env:
           NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Auditoría de dependencias
+        run: pnpm audit --audit-level=high --prod=false
       - name: Lint
         run: pnpm lint
       - name: Typecheck

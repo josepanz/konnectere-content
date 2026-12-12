@@ -30,6 +30,10 @@ cache:
     - printf '@josepanz:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > "$HOME/.npmrc"
     - pnpm install --frozen-lockfile
 
+audit:
+  stage: lint
+  script: [pnpm audit --audit-level=high --prod=false]
+
 lint:
   extends: .setup
   stage: lint
