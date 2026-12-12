@@ -1,0 +1,13 @@
+## 1.0.0 (2026-12-12)
+
+### Features
+
+* **api:** API interna M2M, usuario final, admin, health y bootstrap ([4f1f555](https://github.com/josepanz/konnectere-content/commit/4f1f555f07410572a7646efc1887a4b988373b82))
+* **channels:** providers de email, SMS y push con registry y fallback ([0325f5a](https://github.com/josepanz/konnectere-content/commit/0325f5a901ffcc37f45cb35b1fa363dee0bddcf4))
+* **core:** configuración validada, cifrado AES-GCM, render escapado y puerto de persistencia ([07a755d](https://github.com/josepanz/konnectere-content/commit/07a755db199b243755b2a30f927335172540102b))
+* **db:** esquema Prisma y migración inicial ([a21e8bb](https://github.com/josepanz/konnectere-content/commit/a21e8bb94f2bb248814936dff1de71de75ceaabf))
+* **messages:** ledger idempotente, plantillas, notificaciones con SSE y purga programada ([e7a93fe](https://github.com/josepanz/konnectere-content/commit/e7a93fe10a85a3d7482acb62881e3fa4b3843ac9))
+
+### Bug Fixes
+
+* **docker:** copiar prisma y prisma.config.ts a la imagen para las migraciones ([434fb63](https://github.com/josepanz/konnectere-content/commit/434fb63970d9e5cec0f5d6120e348c0976a73028))
