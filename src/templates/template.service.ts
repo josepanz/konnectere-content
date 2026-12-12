@@ -113,7 +113,7 @@ export class TemplateService implements OnApplicationBootstrap {
     data: Record<string, unknown>;
   }): Promise<RenderedContent> {
     const template = await this.resolve(input.key, input.channel, input.locale);
-    return this.renderContent(template, input.channel, input.data, input.brandId, {
+    return this.renderContent(template, input, {
       key: template.key,
       version: template.version,
       locale: template.locale,
@@ -139,20 +139,17 @@ export class TemplateService implements OnApplicationBootstrap {
         bodyHtml: input.bodyHtml ?? null,
         bodyText: input.bodyText ?? '',
       },
-      input.channel,
-      input.data,
-      input.brandId,
+      input,
       { key: '', version: 0, locale: input.locale ?? this.config.defaultLocale },
     );
   }
 
   private async renderContent(
     template: { subject: string | null; bodyHtml: string | null; bodyText: string },
-    channel: ChannelKey,
-    data: Record<string, unknown>,
-    brandId: string | undefined,
+    request: { channel: ChannelKey; data: Record<string, unknown>; brandId?: string | undefined },
     meta: { key: string; version: number; locale: string },
   ): Promise<RenderedContent> {
+    const { channel, data, brandId } = request;
     try {
       const subject = template.subject
         ? renderTemplate(template.subject, data, 'subject')

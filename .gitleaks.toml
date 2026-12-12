@@ -1,0 +1,25 @@
+# Plantilla Konnectere: configuración de gitleaks (ADR 0014). Se crea una sola vez; cada repo la ajusta a sus propias
+# claves DEV ONLY. Cada excepción debe ser mínima y justificada: nunca excluir directorios completos.
+title = "konnectere"
+
+[extend]
+useDefault = true
+
+# Hashes sha256 de SERVICE_API_KEYS (nunca la clave en claro) en las plantillas de entorno, el compose local y el smoke
+# del CI. Son DEV ONLY y documentados; los valores reales de qa/producción viven en secretos del clúster.
+[[allowlists]]
+description = "SERVICE_API_KEYS (hashes DEV ONLY) en .env.template, docker-compose y smoke.env"
+condition = "AND"
+paths = [
+  '''(^|/)\.env\.(template|example)$''',
+  '''(^|/)docker-compose[^/]*\.ya?ml$''',
+  '''(^|/)\.github/smoke\.env$''',
+]
+regexTarget = "line"
+regexes = ['''SERVICE_API_KEYS''']
+
+# Credenciales del realm y del compose de desarrollo (compose/keycloak, compose/docker-compose.yml): todas llevan el
+# prefijo `dev-only` / `DevOnly` por convención del ecosistema, así que se permite sólo ese patrón.
+[[allowlists]]
+description = "Credenciales de desarrollo con prefijo dev-only / DevOnly"
+regexes = ['''(?i)dev-?only[-\w]*''']

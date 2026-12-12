@@ -80,13 +80,37 @@ export function renderTemplate(
   return output;
 }
 
+/**
+ * Quita `<...>` (equivale a `/<[^>]+>/g`) sin backtracking: un `<` sin `>` posterior deja el resto intacto y
+ * termina el recorrido, así que el costo es lineal incluso con entradas como `<<<<...`.
+ */
+function stripTags(input: string): string {
+  let out = '';
+  let pos = 0;
+  while (pos < input.length) {
+    const open = input.indexOf('<', pos);
+    if (open === -1) break;
+    const close = input.indexOf('>', open + 1);
+    if (close === -1) break;
+    out += input.slice(pos, open);
+    if (close === open + 1) {
+      out += '<'; // `<>` no es una etiqueta
+      pos = open + 1;
+    } else {
+      pos = close + 1;
+    }
+  }
+  return out + input.slice(pos);
+}
+
 /** Texto plano aproximado de un HTML (para el fallback `text/plain`). */
 export function htmlToText(html: string): string {
-  return html
-    .replace(/<(style|script)[\s\S]*?<\/\1>/gi, '')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|tr|h[1-6]|li)>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
+  return stripTags(
+    html
+      .replace(/<(style|script)[\s\S]*?<\/\1>/gi, '')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|div|tr|h[1-6]|li)>/gi, '\n'),
+  )
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')

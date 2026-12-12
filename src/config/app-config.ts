@@ -169,16 +169,18 @@ function parseServiceKeys(raw: string | undefined): ReadonlyMap<string, string> 
   }
 }
 
-/** Valida el entorno y devuelve la configuración tipada. Lanza `ConfigError` con todos los problemas. */
-export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
+type Env = z.infer<typeof envSchema>;
+
+function parseEnv(env: Record<string, string | undefined>): Env {
   const parsed = envSchema.safeParse(env);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join('.') || '(env)'}: ${i.message}`);
     throw new ConfigError(`Configuración inválida:\n- ${issues.join('\n- ')}`);
   }
-  const e = parsed.data;
-  const isProduction = e.NODE_ENV === 'production';
+  return parsed.data;
+}
 
+function buildSession(e: Env): AppConfig['session'] {
   if (e.SESSION_STRATEGY === 'redis' && !e.REDIS_URL) {
     throw new ConfigError('SESSION_STRATEGY=redis requiere REDIS_URL');
   }
@@ -189,7 +191,16 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (e.SESSION_STRATEGY === 'jwt' && jwtKeys.length === 0) {
     throw new ConfigError('SESSION_STRATEGY=jwt requiere SESSION_JWT_KEYS');
   }
+  return {
+    strategy: e.SESSION_STRATEGY,
+    ...(e.REDIS_URL ? { redisUrl: e.REDIS_URL } : {}),
+    jwtKeys,
+    ...(e.SESSION_JWT_ACTIVE_KID ? { jwtActiveKid: e.SESSION_JWT_ACTIVE_KID } : {}),
+    ...(e.SESSION_JWT_MAX_BYTES ? { jwtMaxBytes: e.SESSION_JWT_MAX_BYTES } : {}),
+  };
+}
 
+function buildEncryption(e: Env): AppConfig['encryption'] {
   const keys = parseKeyList(e.CONTENT_ENCRYPTION_KEYS, 'CONTENT_ENCRYPTION_KEYS').map(
     ({ id, value }) => {
       const key = Buffer.from(value, 'base64');
@@ -207,7 +218,16 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   ) {
     throw new ConfigError('CONTENT_ENCRYPTION_ACTIVE_KEY_ID no está en CONTENT_ENCRYPTION_KEYS');
   }
+  return {
+    keys,
+    ...(e.CONTENT_ENCRYPTION_ACTIVE_KEY_ID
+      ? { activeKeyId: e.CONTENT_ENCRYPTION_ACTIVE_KEY_ID }
+      : {}),
+    retentionDays: e.CONTENT_AUDIT_RETENTION_DAYS,
+  };
+}
 
+function buildSms(e: Env): AppConfig['sms'] {
   const headers = parseJsonObject(e.SMS_HTTP_HEADERS, 'SMS_HTTP_HEADERS');
   let bodyTemplate: unknown;
   try {
@@ -215,6 +235,21 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   } catch {
     throw new ConfigError('SMS_HTTP_BODY_TEMPLATE debe ser JSON válido');
   }
+  return {
+    providers: e.SMS_PROVIDERS,
+    http: {
+      ...(e.SMS_HTTP_URL ? { url: e.SMS_HTTP_URL } : {}),
+      method: e.SMS_HTTP_METHOD,
+      headers: Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, String(v)])),
+      bodyTemplate,
+      idPath: e.SMS_HTTP_ID_PATH,
+      timeoutMs: e.SMS_HTTP_TIMEOUT_MS,
+    },
+  };
+}
+
+/** Cada proveedor activado exige sus credenciales/endpoint. */
+function assertProviderRequirements(e: Env): void {
   if (e.EMAIL_PROVIDERS.includes('smtp') && !e.SMTP_HOST) {
     throw new ConfigError('EMAIL_PROVIDERS incluye smtp: requiere SMTP_HOST');
   }
@@ -231,6 +266,46 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       'PUSH_PROVIDERS incluye fcm: requiere FCM_CREDENTIALS_JSON o FCM_CREDENTIALS_FILE',
     );
   }
+}
+
+function buildEmail(e: Env): AppConfig['email'] {
+  return {
+    providers: e.EMAIL_PROVIDERS,
+    from: e.EMAIL_FROM,
+    smtp: {
+      ...(e.SMTP_HOST ? { host: e.SMTP_HOST } : {}),
+      port: e.SMTP_PORT,
+      secure: e.SMTP_SECURE,
+      ...(e.SMTP_USER ? { user: e.SMTP_USER } : {}),
+      ...(e.SMTP_PASS ? { pass: e.SMTP_PASS } : {}),
+    },
+    healthVerify: e.HEALTH_SMTP_VERIFY,
+  };
+}
+
+function buildPush(e: Env): AppConfig['push'] {
+  return {
+    providers: e.PUSH_PROVIDERS,
+    vapid: {
+      ...(e.VAPID_PUBLIC_KEY ? { publicKey: e.VAPID_PUBLIC_KEY } : {}),
+      ...(e.VAPID_PRIVATE_KEY ? { privateKey: e.VAPID_PRIVATE_KEY } : {}),
+      subject: e.VAPID_SUBJECT,
+    },
+    fcm: {
+      ...(e.FCM_CREDENTIALS_JSON ? { credentialsJson: e.FCM_CREDENTIALS_JSON } : {}),
+      ...(e.FCM_CREDENTIALS_FILE ? { credentialsFile: e.FCM_CREDENTIALS_FILE } : {}),
+    },
+  };
+}
+
+/** Valida el entorno y devuelve la configuración tipada. Lanza `ConfigError` con todos los problemas. */
+export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
+  const e = parseEnv(env);
+  const isProduction = e.NODE_ENV === 'production';
+  const session = buildSession(e);
+  const encryption = buildEncryption(e);
+  const sms = buildSms(e);
+  assertProviderRequirements(e);
 
   return {
     nodeEnv: e.NODE_ENV,
@@ -240,22 +315,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     trustProxy: e.TRUST_PROXY,
     swaggerEnabled: e.SWAGGER_ENABLED ?? !isProduction,
     databaseUrl: e.DATABASE_URL,
-    session: {
-      strategy: e.SESSION_STRATEGY,
-      ...(e.REDIS_URL ? { redisUrl: e.REDIS_URL } : {}),
-      jwtKeys,
-      ...(e.SESSION_JWT_ACTIVE_KID ? { jwtActiveKid: e.SESSION_JWT_ACTIVE_KID } : {}),
-      ...(e.SESSION_JWT_MAX_BYTES ? { jwtMaxBytes: e.SESSION_JWT_MAX_BYTES } : {}),
-    },
+    session,
     ...(e.REDIS_URL ? { redisUrl: e.REDIS_URL } : {}),
     serviceKeys: parseServiceKeys(e.SERVICE_API_KEYS),
-    encryption: {
-      keys,
-      ...(e.CONTENT_ENCRYPTION_ACTIVE_KEY_ID
-        ? { activeKeyId: e.CONTENT_ENCRYPTION_ACTIVE_KEY_ID }
-        : {}),
-      retentionDays: e.CONTENT_AUDIT_RETENTION_DAYS,
-    },
+    encryption,
     notifications: {
       readRetentionDays: e.NOTIFICATION_READ_RETENTION_DAYS,
       sseMaxPerUser: e.SSE_MAX_CONNECTIONS_PER_USER,
@@ -265,40 +328,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     defaultBrandId: e.DEFAULT_BRAND_ID,
     seedDefaultTemplates: e.SEED_DEFAULT_TEMPLATES,
     rateLimit: { ttlMs: e.RATE_LIMIT_TTL_SECONDS * 1000, max: e.RATE_LIMIT_MAX },
-    email: {
-      providers: e.EMAIL_PROVIDERS,
-      from: e.EMAIL_FROM,
-      smtp: {
-        ...(e.SMTP_HOST ? { host: e.SMTP_HOST } : {}),
-        port: e.SMTP_PORT,
-        secure: e.SMTP_SECURE,
-        ...(e.SMTP_USER ? { user: e.SMTP_USER } : {}),
-        ...(e.SMTP_PASS ? { pass: e.SMTP_PASS } : {}),
-      },
-      healthVerify: e.HEALTH_SMTP_VERIFY,
-    },
-    sms: {
-      providers: e.SMS_PROVIDERS,
-      http: {
-        ...(e.SMS_HTTP_URL ? { url: e.SMS_HTTP_URL } : {}),
-        method: e.SMS_HTTP_METHOD,
-        headers: Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, String(v)])),
-        bodyTemplate,
-        idPath: e.SMS_HTTP_ID_PATH,
-        timeoutMs: e.SMS_HTTP_TIMEOUT_MS,
-      },
-    },
-    push: {
-      providers: e.PUSH_PROVIDERS,
-      vapid: {
-        ...(e.VAPID_PUBLIC_KEY ? { publicKey: e.VAPID_PUBLIC_KEY } : {}),
-        ...(e.VAPID_PRIVATE_KEY ? { privateKey: e.VAPID_PRIVATE_KEY } : {}),
-        subject: e.VAPID_SUBJECT,
-      },
-      fcm: {
-        ...(e.FCM_CREDENTIALS_JSON ? { credentialsJson: e.FCM_CREDENTIALS_JSON } : {}),
-        ...(e.FCM_CREDENTIALS_FILE ? { credentialsFile: e.FCM_CREDENTIALS_FILE } : {}),
-      },
-    },
+    email: buildEmail(e),
+    sms,
+    push: buildPush(e),
   };
 }

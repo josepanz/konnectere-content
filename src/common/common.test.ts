@@ -52,6 +52,18 @@ describe('renderTemplate', () => {
   it('htmlToText', () => {
     expect(htmlToText('<style>a{}</style><h1>T</h1><p>a &amp; b<br>c</p>')).toBe('T\na & b\nc');
   });
+  it('htmlToText conserva el comportamiento con `<` sueltos, `<>` y anidados', () => {
+    expect(htmlToText('1 < 2 y 3 > 2')).toBe('1  2');
+    expect(htmlToText('a <> b')).toBe('a <> b');
+    expect(htmlToText('x<a href="u">y</a>z')).toBe('xyz');
+    expect(htmlToText('a <b <i>c')).toBe('a c');
+    expect(htmlToText('sin etiquetas')).toBe('sin etiquetas');
+  });
+  it('htmlToText es lineal con entradas patológicas', () => {
+    const started = Date.now();
+    expect(htmlToText('<'.repeat(200_000))).toBe('<'.repeat(200_000));
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
 });
 
 describe('ContentCipher', () => {

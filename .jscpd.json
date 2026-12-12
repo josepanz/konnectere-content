@@ -1,0 +1,19 @@
+{
+  "path": ["src"],
+  "threshold": 5,
+  "minLines": 5,
+  "minTokens": 70,
+  "reporters": ["console"],
+  "gitignore": true,
+  "ignore": [
+    "**/*.test.*",
+    "**/*.spec.*",
+    "**/*.stories.*",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/generated/**",
+    "**/*.d.ts",
+    "**/dist/**",
+    "**/coverage/**"
+  ]
+}

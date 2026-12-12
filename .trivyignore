@@ -1,0 +1,6 @@
+# Plantilla Konnectere: excepciones de Trivy (ADR 0014). Vacío a propósito.
+# Una línea por hallazgo: el ID (CVE-AAAA-NNNN, GHSA-xxxx-xxxx-xxxx o regla de misconfig como AVD-KSV-0014).
+# Cada ID debe llevar encima un comentario con el motivo, quién lo acepta y la fecha límite de revisión, p. ej.:
+#   # No explotable: la función afectada no se usa (revisar 2027-03-01)
+#   CVE-2026-0000
+# Para ignorar sólo hasta cierta fecha: `CVE-2026-0000 exp:2027-03-01`.
