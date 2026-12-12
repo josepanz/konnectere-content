@@ -1,0 +1,32 @@
+# konnectere:keep
+# Levanta SÓLO este servicio y lo conecta al stack del platform (Postgres, Redis, Mailpit).
+#   1) cd ../konnectere-platform/compose && docker compose --profile infra --profile mail up -d
+#   2) export NPM_TOKEN=$(gh auth token)           # token con read:packages (no se imprime ni se guarda en la imagen)
+#   3) docker compose up --build
+# Pensado para Docker Desktop (host.docker.internal). Para desarrollar con recarga usar `pnpm dev` en el host.
+name: konnectere-content
+
+services:
+  content:
+    build:
+      context: .
+      secrets: [npm_token]
+    image: konnectere-content:local
+    ports:
+      - '3004:3000'
+    environment:
+      NODE_ENV: development
+      LOG_LEVEL: info
+      DATABASE_URL: postgresql://konnectere:dev-only-postgres-password@host.docker.internal:5432/konnectere_content
+      REDIS_URL: redis://host.docker.internal:6379
+      SERVICE_API_KEYS: dev:92a38e38725d56c75d21e81f13c642a51c4392001bfc903eec35bc6d1e30a90a
+      CONTENT_ENCRYPTION_KEYS: dev-1:ZGV2LW9ubHktY29udGVudC1rZXktMzItYnl0ZXMhISE=
+      EMAIL_PROVIDERS: smtp
+      SMTP_HOST: host.docker.internal
+      SMTP_PORT: '1025'
+    # Migraciones al arrancar (idempotente) y luego la app.
+    command: ['sh', '-c', 'node_modules/.bin/prisma migrate deploy && node dist/main.js']
+
+secrets:
+  npm_token:
+    environment: NPM_TOKEN

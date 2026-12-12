@@ -1,0 +1,38 @@
+# konnectere:keep
+# Ingress desde el ingress controller (público) y desde el namespace de los BFFs (API interna M2M).
+# Egress a DNS, Redis/Postgres, SMTP y HTTPS (SMS, Web Push, FCM).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: konnectere-content
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: konnectere-content
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+        - namespaceSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: konnectere
+      ports:
+        - port: 3000
+        - port: 8080
+  egress:
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - { port: 6379, protocol: TCP }
+        - { port: 5432, protocol: TCP }
+        - { port: 25, protocol: TCP }
+        - { port: 465, protocol: TCP }
+        - { port: 587, protocol: TCP }
+        - { port: 443, protocol: TCP }

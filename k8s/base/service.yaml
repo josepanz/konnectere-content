@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: konnectere-content
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: konnectere-content
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

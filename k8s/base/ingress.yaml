@@ -1,0 +1,29 @@
+# konnectere:keep
+# SSE (/notifications/me/stream): sin buffering y con timeouts largos; el heartbeat (25 s) mantiene viva la conexión.
+# `/internal/*` (API M2M) NO se publica: sólo es alcanzable por el Service dentro del cluster.
+# Ajustar host/ingressClassName en los overlays. El ingress de la plataforma puede reutilizar estas rutas.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: konnectere-content
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-buffering: 'off'
+    nginx.ingress.kubernetes.io/proxy-read-timeout: '3600'
+    nginx.ingress.kubernetes.io/proxy-send-timeout: '3600'
+    nginx.ingress.kubernetes.io/proxy-http-version: '1.1'
+    nginx.ingress.kubernetes.io/proxy-body-size: 1m
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: app.example.test
+      http:
+        paths:
+          - path: /api/content/v1/notifications
+            pathType: Prefix
+            backend: { service: { name: konnectere-content, port: { name: http } } }
+          - path: /api/content/v1/push
+            pathType: Prefix
+            backend: { service: { name: konnectere-content, port: { name: http } } }
+          - path: /api/content/v1/admin
+            pathType: Prefix
+            backend: { service: { name: konnectere-content, port: { name: http } } }

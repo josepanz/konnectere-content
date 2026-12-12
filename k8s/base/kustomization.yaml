@@ -1,0 +1,21 @@
+# konnectere:keep
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - serviceaccount.yaml
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - hpa.yaml
+  - pdb.yaml
+  - networkpolicy.yaml
+  - ingress.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/name: konnectere-content
+      app.kubernetes.io/part-of: konnectere
+    includeSelectors: true
+images:
+  - name: konnectere-content
+    newName: ghcr.io/josepanz/konnectere-content
+    newTag: 0.0.0

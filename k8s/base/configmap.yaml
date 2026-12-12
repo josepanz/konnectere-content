@@ -1,0 +1,25 @@
+# konnectere:keep
+# Variables NO sensibles. Los secretos (DATABASE_URL, REDIS_URL, SERVICE_API_KEYS, CONTENT_ENCRYPTION_KEYS, SMTP_PASS,
+# VAPID_PRIVATE_KEY, SMS_HTTP_HEADERS, FCM_CREDENTIALS_JSON) van en el Secret `konnectere-content-secrets`
+# (ver secret.example.yaml).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: konnectere-content
+data:
+  LOG_LEVEL: info
+  TRUST_PROXY: 'true'
+  SWAGGER_ENABLED: 'false'
+  SESSION_STRATEGY: redis
+  # Canales: lista ordenada de providers (el primero que acepta gana; el resto es fallback)
+  EMAIL_PROVIDERS: smtp
+  EMAIL_FROM: Konnectere <no-reply@example.test>
+  SMTP_HOST: smtp.example.test
+  SMTP_PORT: '587'
+  SMS_PROVIDERS: log
+  PUSH_PROVIDERS: webpush
+  VAPID_SUBJECT: mailto:admin@example.test
+  CONTENT_AUDIT_RETENTION_DAYS: '30'
+  NOTIFICATION_READ_RETENTION_DAYS: '90'
+  PURGE_CRON: 0 3 * * *
+  SSE_MAX_CONNECTIONS_PER_USER: '5'
