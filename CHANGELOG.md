@@ -1,3 +1,9 @@
+## [1.0.2-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.0.1...v1.0.2-beta.1) (2026-12-12)
+
+### Bug Fixes
+
+* **deps:** documentar auditoría de dependencias y el override de effect ([4638df8](https://github.com/josepanz/konnectere-content/commit/4638df8fe8830a40b100421b3dc21e39e3245e11))
+
 ## [1.0.1](https://github.com/josepanz/konnectere-content/compare/v1.0.0...v1.0.1) (2026-12-12)
 
 ### Bug Fixes
