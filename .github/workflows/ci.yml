@@ -147,5 +147,10 @@ jobs:
               size="$(docker image inspect --format '{{.Size}}' "$ref" 2>/dev/null || true)"
               echo "| $label | ${size:+$(mb "$size")} |"
             done
-            echo '| _baseline (imagen única con CLI de Prisma, antes de ADR 0013)_ | 789 MB |'
-          } >> "$GITHUB_STEP_SUMMARY"
+            echo '| _baseline de referencia (imagen única con CLI de Prisma, antes de ADR 0013)_ | 789 MB |'
+            # Imagen publicada hoy en `beta` (develop), si se puede bajar: medida real "antes" en el mismo runner.
+            if docker pull -q "ghcr.io/${{ github.repository }}:beta" >/dev/null 2>&1; then
+              size="$(docker image inspect --format '{{.Size}}' "ghcr.io/${{ github.repository }}:beta")"
+              echo "| publicada en \`beta\` (ahora) | $(mb "$size") |"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
