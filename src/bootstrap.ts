@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { serviceVersionMiddleware } from '@konnectere/bff-kit';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { APP_CONFIG, type AppConfig } from './config/app-config.js';
@@ -14,6 +15,7 @@ export function configureApp(app: NestExpressApplication, version: string): void
   app.disable('x-powered-by');
   if (config.trustProxy) app.set('trust proxy', true);
   app.use(helmet());
+  app.use(serviceVersionMiddleware(version));
   // El body de un email HTML puede ser grande; el resto de la API usa cuerpos chicos.
   app.useBodyParser('json', { limit: '512kb' });
   app.setGlobalPrefix(GLOBAL_PREFIX);

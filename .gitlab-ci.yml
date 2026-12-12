@@ -13,9 +13,12 @@ variables:
   NPM_CONFIG_STORE_DIR: .pnpm-store
   GIT_DEPTH: '0'
 
+# Sin pipelines duplicados: una rama con MR abierto sólo corre el pipeline del MR.
 workflow:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_COMMIT_BRANCH !~ /^(master|qa|develop)$/
+      when: never
     - if: $CI_COMMIT_BRANCH =~ /^(master|qa|develop)$/
     - if: $CI_COMMIT_BRANCH =~ /^(feature|bugfix|release|hotfix)\//
 
@@ -30,14 +33,17 @@ cache:
     - printf '@josepanz:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > "$HOME/.npmrc"
     - pnpm install --frozen-lockfile
 
-audit:
-  stage: lint
-  script: [pnpm audit --audit-level=high --prod=false]
-
 lint:
   extends: .setup
   stage: lint
   script: [pnpm lint, pnpm typecheck]
+
+# Falla ante vulnerabilidades altas o críticas (incluye devDependencies). Un advisory sin fix se ignora de forma
+# justificada: ver SECURITY.md (auditConfig.ignoreGhsas).
+audit:
+  extends: .setup
+  stage: lint
+  script: [pnpm audit --audit-level=high --prod=false]
 
 test:
   extends: .setup
@@ -62,6 +68,7 @@ release:
   stage: release
   image: node:26-alpine
   interruptible: false
+  resource_group: release-$CI_COMMIT_REF_SLUG
   variables:
     GITLAB_TOKEN: $GITLAB_TOKEN
   before_script:
@@ -74,6 +81,8 @@ release:
 
 docker:
   stage: docker
+  interruptible: false
+  resource_group: docker-$CI_COMMIT_REF_SLUG
   image: docker:27
   services: [docker:27-dind]
   variables:
@@ -82,7 +91,14 @@ docker:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - |
       VERSION="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' package.json | head -1)"
-    - docker build -t "$IMAGE:$VERSION" -t "$IMAGE:$CI_COMMIT_REF_SLUG" .
+    # Tags por canal (sin tags por nombre de rama): master -> latest, qa -> next, develop -> beta; siempre la versión.
+    - |
+      case "$CI_COMMIT_BRANCH" in
+        master) CHANNEL=latest ;;
+        qa) CHANNEL=next ;;
+        *) CHANNEL=beta ;;
+      esac
+    - docker build -t "$IMAGE:$VERSION" -t "$IMAGE:$CHANNEL" .
     - docker push --all-tags "$IMAGE"
   rules:
     - if: $CI_COMMIT_BRANCH =~ /^(master|qa|develop)$/ && $DOCKER_BUILD == "true"
@@ -90,6 +106,8 @@ docker:
 
 .deploy:
   stage: deploy
+  interruptible: false
+  resource_group: deploy-$OVERLAY
   image: { name: bitnami/kubectl:1.33, entrypoint: [''] }
   script:
     - if [ -z "$KUBE_CONFIG_B64" ]; then echo "KUBE_CONFIG_B64 no configurado: se omite el despliegue."; exit 0; fi

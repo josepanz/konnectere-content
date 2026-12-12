@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import * as webpush from 'web-push';
 import { readFileSync } from 'node:fs';
-import type { AppConfig } from '../config/app-config.js';
+import { type AppConfig, ConfigError } from '../config/app-config.js';
 import type { PushPayload, PushProvider, PushTarget, PushTargetOutcome } from './types.js';
 
 type VapidConfig = AppConfig['push']['vapid'];
@@ -75,7 +75,21 @@ const FCM_GONE = new Set([
   'messaging/invalid-registration-token',
 ]);
 
-/** FCM (opcional): `firebase-admin` se carga recién al primer envío; requiere credenciales de cuenta de servicio. */
+/** `true` si `firebase-admin` está instalado (es una dependencia opcional: la imagen base no la trae). */
+export function isFirebaseInstalled(): boolean {
+  try {
+    import.meta.resolve('firebase-admin/app');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * FCM (opcional): `firebase-admin` es una `optionalDependency` que se importa dinámicamente recién al primer
+ * envío; requiere credenciales de cuenta de servicio. Si se pidió `fcm` y el paquete no está instalado, falla
+ * al arrancar con un mensaje claro (la imagen `-fcm` o `--build-arg WITH_FCM=true` la incluye).
+ */
 export class FcmPushProvider implements PushProvider {
   readonly id = 'fcm';
   private messaging: FcmMessaging | undefined;
@@ -83,7 +97,14 @@ export class FcmPushProvider implements PushProvider {
   constructor(
     private readonly config: AppConfig['push']['fcm'],
     messaging?: FcmMessaging,
+    installed: () => boolean = isFirebaseInstalled,
   ) {
+    if (!messaging && !installed()) {
+      throw new ConfigError(
+        'PUSH_PROVIDERS incluye fcm pero firebase-admin no está instalado: usar la imagen "-fcm" ' +
+          '(docker build --build-arg WITH_FCM=true) o instalar la dependencia opcional firebase-admin',
+      );
+    }
     this.messaging = messaging;
   }
 

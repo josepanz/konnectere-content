@@ -63,3 +63,9 @@ El paso de publicación reintenta con backoff exponencial (`scripts/publish-with
 - Tests nuevos o actualizados para el cambio.
 - Sin secretos ni credenciales en el código.
 - Descripción del PR completa (usar la plantilla).
+
+## Propagación de un MFE al shell
+
+Si el repo es un MFE, escribí `[auto-merge]` o `[mr]` (o `[pr]`) en el título, la descripción del PR o un commit para que la
+versión que publique el merge se instale en el shell; `[skip]` o `[no-install]` lo anula. Sin palabra clave no se toca el
+shell. En producción (`master`) `[auto-merge]` pasa a `[mr]`. Los canales son `beta` (develop), `next` (qa) y `latest` (master).

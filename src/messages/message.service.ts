@@ -297,6 +297,7 @@ export class MessageService {
     status?: MessageStatus | undefined;
     channel?: MessageRecord['channel'] | undefined;
     sourceService?: string | undefined;
+    reference?: string | undefined;
     from?: Date | undefined;
     to?: Date | undefined;
     cursor?: string | undefined;
@@ -309,6 +310,7 @@ export class MessageService {
       ...(filter.status ? { status: filter.status } : {}),
       ...(filter.channel ? { channel: filter.channel } : {}),
       ...(filter.sourceService ? { sourceService: filter.sourceService } : {}),
+      ...(filter.reference ? { reference: filter.reference } : {}),
       ...(filter.from ? { from: filter.from } : {}),
       ...(filter.to ? { to: filter.to } : {}),
       ...(cursor ? { cursor } : {}),
