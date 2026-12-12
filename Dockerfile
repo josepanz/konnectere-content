@@ -1,4 +1,5 @@
 # syntax=docker/dockerfile:1.7
+# konnectere:keep
 # Plantilla Konnectere: BFF NestJS. Reemplazar <mod> por el id del módulo (auth, admin, crm).
 ARG NODE_VERSION=24
 ARG PNPM_VERSION=12.29.0
@@ -45,8 +46,9 @@ WORKDIR /app
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/package.json ./package.json
-# Si el BFF usa Prisma, descomentar:
-# COPY --from=build --chown=node:node /app/prisma ./prisma
+# Prisma: migraciones y config (el CLI es dependencia de producción para `prisma migrate deploy` en el initContainer)
+COPY --from=build --chown=node:node /app/prisma ./prisma
+COPY --from=build --chown=node:node /app/prisma.config.ts ./prisma.config.ts
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=15s --retries=3 \
