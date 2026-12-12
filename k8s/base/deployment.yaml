@@ -31,25 +31,6 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
-      initContainers:
-        # Migraciones de Prisma (idempotente). DATABASE_URL viene del Secret.
-        - name: migrate
-          image: konnectere-content
-          command: ['node_modules/.bin/prisma', 'migrate', 'deploy']
-          envFrom:
-            - secretRef:
-                name: konnectere-content-secrets
-          resources:
-            requests: { cpu: 50m, memory: 128Mi }
-            limits: { cpu: 500m, memory: 384Mi }
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: [ALL]
-          volumeMounts:
-            - name: tmp
-              mountPath: /tmp
       containers:
         - name: konnectere-content
           image: konnectere-content
