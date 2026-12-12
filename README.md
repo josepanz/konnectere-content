@@ -188,8 +188,15 @@ curl -X POST http://localhost:3004/api/content/v1/internal/messages \
 Scripts: `pnpm lint` · `pnpm typecheck` · `pnpm test` (unit + e2e + cobertura ≥ 80 %) · `pnpm test:integration` (con
 `TEST_DATABASE_URL`, contra Postgres real) · `pnpm build` · `pnpm db:migrate`.
 
-Docker: `docker build --secret id=npm_token,env=NPM_TOKEN -t konnectere-content:local .` y
-`docker compose --profile content up -d` desde el compose del platform.
+Docker: dos targets ([ADR 0013](https://github.com/josepanz/konnectere-platform/blob/develop/docs/adr/0013-migraciones-como-job-e-imagen-minima.md)). `runtime` (por defecto) es la app, **sin** la CLI de Prisma y sin migrar al arrancar; `migrate` corre `prisma migrate deploy`.
+CI publica ambas (`ghcr.io/josepanz/konnectere-content` y `-migrate`, mismos tags); en k8s la migración es un Job
+(`k8s/components/migrate`) que `deploy.yml` espera antes del rollout.
+
+```bash
+docker build --secret id=npm_token,env=NPM_TOKEN -t konnectere-content:local .
+docker build --secret id=npm_token,env=NPM_TOKEN --target migrate -t konnectere-content-migrate:local .
+docker compose --profile content up -d   # desde el compose del platform: content-migrate y luego la app
+```
 
 ### Imagen con FCM
 

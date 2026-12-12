@@ -65,12 +65,13 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
+          target: runtime
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           platforms: linux/amd64
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=runtime
+          cache-to: type=gha,scope=runtime,mode=max
           sbom: true
           provenance: mode=max
           secrets: |
@@ -81,4 +82,37 @@ jobs:
         with:
           subject-name: ghcr.io/${{ github.repository }}
           subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      # Imagen de migraciones de Prisma (target `migrate`, ADR 0013): mismos tags, nombre `<repo>-migrate`.
+      - id: meta-migrate
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}-migrate
+          flavor: latest=false
+          tags: |
+            type=raw,value=${{ inputs.version }}
+            type=raw,value=latest,enable=${{ inputs.ref == 'master' }}
+            type=raw,value=next,enable=${{ inputs.ref == 'qa' }}
+            type=raw,value=beta,enable=${{ inputs.ref == 'develop' }}
+            type=sha,format=short
+      - id: build-migrate
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: migrate
+          push: true
+          tags: ${{ steps.meta-migrate.outputs.tags }}
+          labels: ${{ steps.meta-migrate.outputs.labels }}
+          platforms: linux/amd64
+          cache-from: type=gha,scope=migrate
+          cache-to: type=gha,scope=migrate,mode=max
+          sbom: true
+          provenance: mode=max
+          secrets: |
+            npm_token=${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      - uses: actions/attest-build-provenance@v4
+        continue-on-error: true
+        with:
+          subject-name: ghcr.io/${{ github.repository }}-migrate
+          subject-digest: ${{ steps.build-migrate.outputs.digest }}
           push-to-registry: true
