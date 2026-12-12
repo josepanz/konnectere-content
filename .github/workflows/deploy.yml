@@ -94,4 +94,6 @@ jobs:
             exit 1
           fi
           kubectl apply -k .
-          kubectl rollout status -k . --timeout=180s
+          # `rollout status -k` falla (exit 1) con kubectl reciente: ServiceAccount, ConfigMap, etc. no tienen status viewer.
+          # Se espera sólo el Deployment de la app, que se llama como el repo.
+          kubectl -n "$(kubectl kustomize . | awk '/^  namespace:/ {print $2; exit}')" rollout status "deployment/${IMAGE_NAME}" --timeout=180s
