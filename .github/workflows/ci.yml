@@ -140,25 +140,29 @@ jobs:
           for ref in smoke-migrate:ci smoke-runtime:ci smoke-runtime-fcm:ci; do
             echo "== $ref"
             docker run --rm --entrypoint /bin/sh "$ref" -c \
-              'du -sh /app /usr/local /app/node_modules 2>/dev/null; du -s /app/node_modules/.pnpm/* 2>/dev/null | sort -rn | head -6 | sed "s#/app/node_modules/.pnpm/##"; ls -d /app/node_modules/.pnpm/firebase-admin* 2>/dev/null | head -1' || true
+              'echo "paquetes en .pnpm: $(ls /app/node_modules/.pnpm 2>/dev/null | wc -l)"; du -sk /app/* /app/node_modules/.pnpm/* 2>/dev/null | sort -rn | head -8; ls -d /app/node_modules/.pnpm/firebase-admin* /app/node_modules/.pnpm/@google-cloud* 2>/dev/null | head -3' || true
           done
       - name: Tamaño de las imágenes
         if: always()
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null 2>&1 || true
           mb() { awk -v b="$1" 'BEGIN { printf "%.0f MB", b / 1000000 }'; }
           {
             echo '### Tamaño de las imágenes'
-            echo '| Imagen | Tamaño |'
-            echo '| --- | --- |'
+            echo '| Imagen | `.Size` | sin comprimir (docker save) |'
+            echo '| --- | --- | --- |'
             for pair in 'migrate:smoke-migrate:ci' 'runtime:smoke-runtime:ci' 'runtime (FCM):smoke-runtime-fcm:ci'; do
               label="${pair%%:*}"; ref="${pair#*:}"
               size="$(docker image inspect --format '{{.Size}}' "$ref" 2>/dev/null || true)"
-              echo "| $label | ${size:+$(mb "$size")} |"
+              tar_size="$(docker save "$ref" 2>/dev/null | wc -c)"
+              echo "| $label | ${size:+$(mb "$size")} | $(mb "$tar_size") |"
             done
-            echo '| _baseline de referencia (imagen única con CLI de Prisma, antes de ADR 0013)_ | 789 MB |'
+            echo '| _baseline de referencia (imagen única con CLI de Prisma, antes de ADR 0013)_ | | 789 MB |'
             # Imagen publicada hoy en `beta` (develop), si se puede bajar: medida real "antes" en el mismo runner.
             if docker pull -q "ghcr.io/${{ github.repository }}:beta" >/dev/null 2>&1; then
               size="$(docker image inspect --format '{{.Size}}' "ghcr.io/${{ github.repository }}:beta")"
-              echo "| publicada en \`beta\` (ahora) | $(mb "$size") |"
+              echo "| publicada en \`beta\` (ahora) | $(mb "$size") | $(mb "$(docker save "ghcr.io/${{ github.repository }}:beta" | wc -c)") |"
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"

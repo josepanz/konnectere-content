@@ -53,6 +53,9 @@ RUN --mount=type=secret,id=npm_token \
     # El cliente generado importa sólo el compilador de consultas de PostgreSQL: se descartan los de otros motores.
     && find node_modules/.pnpm -path '*/@prisma/client/runtime/*' \
          \( -name '*.sqlite.*' -o -name '*.mysql.*' -o -name '*.sqlserver.*' -o -name '*.cockroachdb.*' \) -delete \
+    # @prisma/client declara a `prisma` (CLI) como peer: pnpm lo resuelve dentro del grafo de producción junto con su cierre
+    # (studio, engines, config, effect, typescript). El runtime sólo usa el cliente generado: se descartan (ver target migrate).
+    && (cd node_modules/.pnpm && rm -rf prisma@* @prisma+studio-core@* @prisma+engines@* @prisma+config@* effect@* typescript@* @typescript+*) \
     && find node_modules/.pnpm -name '*.map' -delete
 
 # --- migrate-deps: sólo la CLI de Prisma y su cierre de dependencias. Reusa las versiones del lockfile (hay un
