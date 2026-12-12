@@ -120,7 +120,7 @@ los `CONTENT_AUDIT_RETENTION_DAYS` y lo borra la purga programada). Los destinat
 | `POST /admin/templates`, `PUT/DELETE /admin/templates/:id`                                                                     | `content:templates.write`                                                   |
 | `POST /admin/templates/:key/preview` `{channel?, locale?, brandId?, data}`                                                     | `content:templates.read`                                                    |
 | `POST /admin/templates/preview` `{channel?, locale?, brandId?, subject?, html?, text?, templateData?}` (borrador, no persiste) | `content:templates.read`                                                    |
-| `GET /admin/layouts`; `POST/PUT/DELETE /admin/layouts[/:id]`                                                                   | `templates.read` / `templates.write`                                        |
+| `GET /admin/layouts`; `POST/PUT/DELETE /admin/layouts[/:id]`                                                                   | `content:templates.read` / `content:templates.write`                        |
 | `GET /admin/messages?status&channel&sourceService&reference&from&to&cursor&limit`                                              | `content:messages.read`                                                     |
 | `GET /admin/messages/:id` (contenido descifrado sólo con AUDIT)                                                                | `content:messages.read` + `content:messages.read-content` para el contenido |
 | `POST /admin/notifications/broadcast`                                                                                          | `content:notifications.send`                                                |
