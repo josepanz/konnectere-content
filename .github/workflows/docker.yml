@@ -24,6 +24,11 @@ on:
         type: string
         required: true
 
+# Una imagen por rama a la vez; no se cancela una publicación en curso.
+concurrency:
+  group: docker-${{ inputs.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
   packages: write

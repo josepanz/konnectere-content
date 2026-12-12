@@ -26,6 +26,11 @@ on:
 permissions:
   contents: read
 
+# Un despliegue por ambiente a la vez; nunca se cancela uno en curso.
+concurrency:
+  group: deploy-${{ inputs.ref }}
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -33,6 +38,8 @@ jobs:
     environment: ${{ inputs.ref == 'master' && 'production' || inputs.ref }}
     env:
       KUBE_CONFIG_B64: ${{ secrets.KUBE_CONFIG_B64 }}
+      # Debe coincidir con images[].name del kustomization (sync-templates lo personaliza con el nombre del repo).
+      IMAGE_NAME: ${{ github.event.repository.name }}
     steps:
       - name: Verificar credenciales de cluster
         id: gate
@@ -62,6 +69,6 @@ jobs:
           esac
           cd "k8s/overlays/$overlay"
           kubectl kustomize . >/dev/null
-          kustomize edit set image "app=ghcr.io/${{ github.repository }}:${{ inputs.version }}"
+          kustomize edit set image "${IMAGE_NAME}=ghcr.io/${{ github.repository }}:${{ inputs.version }}"
           kubectl apply -k .
           kubectl rollout status -k . --timeout=180s
