@@ -7,7 +7,19 @@
 name: konnectere-content
 
 services:
+  content-migrate:
+    build:
+      context: .
+      target: migrate
+      secrets: [npm_token]
+    image: konnectere-content-migrate:local
+    environment:
+      DATABASE_URL: postgresql://konnectere:dev-only-postgres-password@host.docker.internal:5432/konnectere_content
+
   content:
+    depends_on:
+      content-migrate:
+        condition: service_completed_successfully
     build:
       context: .
       secrets: [npm_token]
@@ -24,8 +36,6 @@ services:
       EMAIL_PROVIDERS: smtp
       SMTP_HOST: host.docker.internal
       SMTP_PORT: '1025'
-    # Migraciones al arrancar (idempotente) y luego la app.
-    command: ['sh', '-c', 'node_modules/.bin/prisma migrate deploy && node dist/main.js']
 
 secrets:
   npm_token:

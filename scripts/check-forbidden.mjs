@@ -22,6 +22,7 @@ if (process.argv.includes('--list')) {
 }
 
 const root = process.argv[2] ?? '.';
+// eslint-disable-next-line sonarjs/no-os-command-from-path -- herramienta de CLI de desarrollo/CI (git): se resuelve por PATH a propósito (runner o equipo del dev), no se ejecuta entrada externa
 const files = execFileSync('git', ['-C', root, 'ls-files', '-co', '--exclude-standard', '-z'], {
   encoding: 'utf8',
 })
