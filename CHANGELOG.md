@@ -1,3 +1,9 @@
+## [1.4.2-next.1](https://github.com/josepanz/konnectere-content/compare/v1.4.1...v1.4.2-next.1) (2026-12-12)
+
+### Bug Fixes
+
+* **ci:** el deploy espera el Deployment en vez de rollout status -k ([27ed50c](https://github.com/josepanz/konnectere-content/commit/27ed50c8dc320578a169e566157c2cc98a7de948))
+
 ## [1.4.1](https://github.com/josepanz/konnectere-content/compare/v1.4.0...v1.4.1) (2026-12-12)
 
 ### Bug Fixes
