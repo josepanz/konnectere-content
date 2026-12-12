@@ -7,8 +7,8 @@ Gracias por aportar. Este proyecto es parte del ecosistema **Konnectere**.
 | Rama      | Rol            | Release (semantic-release) |
 | --------- | -------------- | -------------------------- |
 | `master`  | producción     | estable, dist-tag `latest` |
-| `qa`      | pre-producción | prerelease `rc`            |
-| `develop` | integración    | prerelease `dev`           |
+| `qa`      | pre-producción | prerelease `next`          |
+| `develop` | integración    | prerelease `beta`          |
 
 - `feature/*` y `bugfix/*` nacen de `develop` y vuelven a `develop` por PR.
 - `release/*` nace de `develop`, se integra a `qa` y luego a `master`.

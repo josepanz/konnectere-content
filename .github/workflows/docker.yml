@@ -52,7 +52,9 @@ jobs:
           flavor: latest=false
           tags: |
             type=raw,value=${{ inputs.version }}
-            type=raw,value=${{ inputs.ref }}
+            type=raw,value=latest,enable=${{ inputs.ref == 'master' }}
+            type=raw,value=next,enable=${{ inputs.ref == 'qa' }}
+            type=raw,value=beta,enable=${{ inputs.ref == 'develop' }}
             type=sha,format=short
       - id: build
         uses: docker/build-push-action@v6

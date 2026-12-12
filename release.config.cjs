@@ -1,10 +1,10 @@
-// Plantilla Konnectere: semantic-release de un repo. master = estable (latest), qa = rc, develop = dev.
+// Plantilla Konnectere: semantic-release de un repo. master = estable (latest), qa = next, develop = beta.
 // Si package.json tiene "private": true, @semantic-release/npm no publica (apps web/bff).
 module.exports = {
   branches: [
     'master',
-    { name: 'qa', prerelease: 'rc', channel: 'rc' },
-    { name: 'develop', prerelease: 'dev', channel: 'dev' },
+    { name: 'qa', prerelease: 'next', channel: 'next' },
+    { name: 'develop', prerelease: 'beta', channel: 'beta' },
   ],
   plugins: [
     ['@semantic-release/commit-analyzer', { preset: 'conventionalcommits' }],
