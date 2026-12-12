@@ -98,8 +98,14 @@ docker:
         qa) CHANNEL=next ;;
         *) CHANNEL=beta ;;
       esac
-    - docker build -t "$IMAGE:$VERSION" -t "$IMAGE:$CHANNEL" .
+    - |
+      TARGET_ARGS=""
+      TARGET_ARGS="--target runtime"
+      docker build $TARGET_ARGS -t "$IMAGE:$VERSION" -t "$IMAGE:$CHANNEL" .
     - docker push --all-tags "$IMAGE"
+    # Imagen de migraciones de Prisma (target `migrate`, ADR 0013): mismos tags, nombre `$IMAGE-migrate`.
+    - docker build --target migrate -t "$IMAGE-migrate:$VERSION" -t "$IMAGE-migrate:$CHANNEL" .
+    - docker push --all-tags "$IMAGE-migrate"
   rules:
     - if: $CI_COMMIT_BRANCH =~ /^(master|qa|develop)$/ && $DOCKER_BUILD == "true"
   needs: [release]
@@ -112,7 +118,47 @@ docker:
   script:
     - if [ -z "$KUBE_CONFIG_B64" ]; then echo "KUBE_CONFIG_B64 no configurado: se omite el despliegue."; exit 0; fi
     - mkdir -p ~/.kube && echo "$KUBE_CONFIG_B64" | base64 -d > ~/.kube/config
-    - kubectl apply -k "k8s/overlays/$OVERLAY"
+    - |
+      set -eu
+      # Misma versión que etiqueta el job `docker` (lee package.json); sin ella se desplegaría el tag 0.0.0 de la base.
+      VERSION="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' package.json | head -1)"
+      [ -n "$VERSION" ] || { echo "No se pudo leer la versión de package.json"; exit 1; }
+      RENDERED="$(kubectl kustomize "k8s/overlays/$OVERLAY")"
+      # Nombre completo de la imagen tal como lo deja la base (los `images:` ya reescribieron `app`); un override por
+      # el nombre corto no encontraría nada. Se despliega la imagen que publicó el job `docker` ($CI_REGISTRY_IMAGE).
+      BASE_IMAGE="$(printf '%s\n' "$RENDERED" | sed -n 's/^ *image: *\(.*\):[^:\/]*$/\1/p' | grep -v -- '-migrate$' | sort -u)"
+      [ "$(printf '%s\n' "$BASE_IMAGE" | wc -l)" = 1 ] || { echo "Se esperaba una sola imagen de aplicación: $BASE_IMAGE"; exit 1; }
+      NAME="${BASE_IMAGE##*/}"
+      NAMESPACE="$(printf '%s\n' "$RENDERED" | awk '/^  namespace:/ {print $2; exit}')"
+      # kustomization.yaml envoltorio (la imagen de kubectl no trae `kustomize edit`) en un directorio temporal dentro
+      # del workspace, para referenciar el overlay con ruta relativa.
+      WRAP="$(mktemp -d .kustomize-deploy.XXXXXX)"
+      {
+        echo "apiVersion: kustomize.config.k8s.io/v1beta1"
+        echo "kind: Kustomization"
+        echo "resources:"
+        echo "  - ../k8s/overlays/$OVERLAY"
+        echo "images:"
+        echo "  - name: $BASE_IMAGE"
+        echo "    newName: $CI_REGISTRY_IMAGE"
+        echo "    newTag: \"$VERSION\""
+        echo "  - name: $BASE_IMAGE-migrate"
+        echo "    newName: $CI_REGISTRY_IMAGE-migrate"
+        echo "    newTag: \"$VERSION\""
+      } > "$WRAP/kustomization.yaml"
+      kubectl kustomize "$WRAP" > /dev/null
+      # Migraciones (ADR 0013): el Job se borra y se recrea (spec.template es inmutable), se espera a que termine y sólo
+      # entonces se aplica el resto. Si el Job falla, falla el despliegue y el Deployment no se toca.
+      JOB="$NAME-migrate"
+      kubectl -n "$NAMESPACE" delete job "$JOB" --ignore-not-found --wait=true
+      kubectl apply -k "$WRAP" -l app.kubernetes.io/component=migrate
+      if ! kubectl -n "$NAMESPACE" wait --for=condition=complete --timeout=330s "job/$JOB"; then
+        echo "La migración no terminó correctamente"
+        kubectl -n "$NAMESPACE" logs "job/$JOB" --tail=100 || true
+        exit 1
+      fi
+      kubectl apply -k "$WRAP"
+      kubectl -n "$NAMESPACE" rollout status "deployment/$NAME" --timeout=180s
 
 deploy:develop:
   extends: .deploy
