@@ -39,29 +39,27 @@ RUN --mount=type=secret,id=npm_token \
     && (test ! -f prisma/schema.prisma || pnpm exec prisma generate) \
     && pnpm build
 
-# --- prod-deps: instalación limpia sólo con dependencias de producción (la CLI de Prisma es devDependency) ---
-FROM deps AS prod-deps
+# --- prod-deps: instalación limpia (desde `base`, NO desde `deps`: `pnpm fetch` deja ~900 paquetes en node_modules/.pnpm que
+# `install --prod` desvincula pero no borra) sólo con dependencias de producción (la CLI de Prisma es devDependency) ---
+FROM base AS prod-deps
 ARG WITH_FCM
-COPY package.json ./
+COPY pnpm-lock.yaml pnpm-workspace.yaml* .npmrc* package.json ./
 RUN --mount=type=secret,id=npm_token \
     --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     if [ -f /run/secrets/npm_token ]; then \
       echo "//npm.pkg.github.com/:_authToken=$(cat /run/secrets/npm_token)" >> /root/.npmrc; \
     fi; \
     if [ "$WITH_FCM" = "true" ]; then opt=""; else opt="--no-optional"; fi; \
-    pnpm install --frozen-lockfile --prefer-offline --prod --ignore-scripts $opt \
+    pnpm install --frozen-lockfile --prod --ignore-scripts $opt \
     # El cliente generado importa sólo el compilador de consultas de PostgreSQL: se descartan los de otros motores.
     && find node_modules/.pnpm -path '*/@prisma/client/runtime/*' \
          \( -name '*.sqlite.*' -o -name '*.mysql.*' -o -name '*.sqlserver.*' -o -name '*.cockroachdb.*' \) -delete \
-    # @prisma/client declara a `prisma` (CLI) como peer: pnpm lo resuelve dentro del grafo de producción junto con su cierre
-    # (studio, engines, config, effect, typescript). El runtime sólo usa el cliente generado: se descartan (ver target migrate).
-    && (cd node_modules/.pnpm && rm -rf prisma@* @prisma+studio-core@* @prisma+engines@* @prisma+config@* effect@* typescript@* @typescript+*) \
     && find node_modules/.pnpm -name '*.map' -delete
 
-# --- migrate-deps: sólo la CLI de Prisma y su cierre de dependencias. Reusa las versiones del lockfile (hay un
-# manifiesto distinto, así que no puede ser --frozen-lockfile) y el store ya descargado; sólo consulta el registro por metadatos ---
-FROM deps AS migrate-deps
-COPY package.json ./
+# --- migrate-deps: sólo la CLI de Prisma y su cierre de dependencias. Parte de `base` por la misma razón y reusa las versiones
+# del lockfile (el manifiesto es otro, así que no puede ser --frozen-lockfile) ---
+FROM base AS migrate-deps
+COPY pnpm-lock.yaml pnpm-workspace.yaml* .npmrc* package.json ./
 RUN --mount=type=secret,id=npm_token \
     --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     if [ -f /run/secrets/npm_token ]; then \
@@ -69,7 +67,7 @@ RUN --mount=type=secret,id=npm_token \
     fi; \
     node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));const v=p.devDependencies.prisma;\
 fs.writeFileSync('package.json',JSON.stringify({name:'migrate',version:'0.0.0',private:true,type:'module',dependencies:{prisma:v}}))" \
-    && pnpm install --no-frozen-lockfile --prefer-offline --prod \
+    && pnpm install --no-frozen-lockfile --prod \
     && find node_modules/.pnpm -name '*.map' -delete
 
 # --- rootfs: Node + tini sin npm, corepack ni yarn (no se usan en runtime); se aplana en una sola capa ---
