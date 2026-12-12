@@ -1,0 +1,84 @@
+import { Test } from '@nestjs/testing';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { RedisLike, StoredSession } from '@konnectere/bff-kit';
+import { AppModule, type AppModuleOptions } from '../../src/app.module.js';
+import { configureApp } from '../../src/bootstrap.js';
+import { MemoryContentRepository } from './memory.repository.js';
+import { testEnv } from './env.js';
+
+export const SID = 'sid-aaaaaaaaaaaaaaaaaaaa';
+export const SID_ADMIN = 'sid-admin-aaaaaaaaaaaa';
+export const SID_VIEWER = 'sid-viewer-aaaaaaaaaaa';
+export const CSRF = 'csrf-token-for-tests';
+
+export function session(
+  sid: string,
+  userId: string,
+  permissions: string[],
+  expiresAt = Date.now() + 3_600_000,
+): StoredSession {
+  return {
+    sid,
+    userId,
+    provider: 'test',
+    authMethod: 'local',
+    username: userId,
+    roles: [],
+    permissions: permissions as StoredSession['permissions'],
+    expiresAt,
+    createdAt: Date.now(),
+    tokens: { accessToken: 't', accessTokenExpiresAt: Date.now() + 1000 },
+  };
+}
+
+/** Redis falso sólo-lectura con sesiones precargadas. */
+export function fakeRedis(sessions: StoredSession[]): RedisLike & { ping(): Promise<string> } {
+  const map = new Map(sessions.map((s) => [`knx:sess:${s.sid}`, JSON.stringify(s)]));
+  return {
+    get: (key: string) => Promise.resolve(map.get(key) ?? null),
+    ping: () => Promise.resolve('PONG'),
+  };
+}
+
+export const cookie = (sid: string) => `knx_sid=${sid}; knx_csrf=${CSRF}`;
+
+export interface TestApp {
+  app: NestExpressApplication;
+  repo: MemoryContentRepository;
+}
+
+export async function createTestApp(
+  options: AppModuleOptions & {
+    extraEnv?: Record<string, string>;
+    sessions?: StoredSession[];
+  } = {},
+): Promise<TestApp> {
+  const repo =
+    (options.repository as MemoryContentRepository | undefined) ?? new MemoryContentRepository();
+  const sessions = options.sessions ?? [
+    session(SID, 'user-1', []),
+    session(SID_ADMIN, 'admin-1', [
+      'content:templates.read',
+      'content:templates.write',
+      'content:messages.read',
+      'content:messages.read-content',
+      'content:notifications.send',
+    ]),
+    session(SID_VIEWER, 'viewer-1', ['content:messages.read']),
+  ];
+  const moduleRef = await Test.createTestingModule({
+    imports: [
+      AppModule.forRoot({
+        env: testEnv(options.extraEnv),
+        redis: fakeRedis(sessions),
+        repository: repo,
+        ...(options.catalog ? { catalog: options.catalog } : {}),
+        ...(options.pubsub ? { pubsub: options.pubsub } : {}),
+      }),
+    ],
+  }).compile();
+  const app = moduleRef.createNestApplication<NestExpressApplication>();
+  configureApp(app, 'test');
+  await app.init();
+  return { app, repo };
+}
