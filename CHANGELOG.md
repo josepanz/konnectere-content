@@ -1,3 +1,25 @@
+## [1.3.0](https://github.com/josepanz/konnectere-content/compare/v1.2.1...v1.3.0) (2026-12-12)
+
+### Features
+
+* **ci:** job security (gitleaks, Trivy, jscpd) y refactors para sonarjs y límites de tamaño ([5259893](https://github.com/josepanz/konnectere-content/commit/52598930d98bddb8bbcf74f6b3e7ad923f27d92e))
+
+### Bug Fixes
+
+* **security:** htmlToText decodifica entidades en una sola pasada ([9b21ad0](https://github.com/josepanz/konnectere-content/commit/9b21ad01d0cb2007c1f229b591fadd2defab070b))
+* **security:** htmlToText quita bloques style y script hasta que no cambie ([748316b](https://github.com/josepanz/konnectere-content/commit/748316b6f5e1e150079bf6275b7ecb25346c6440))
+
+## [1.3.0-next.1](https://github.com/josepanz/konnectere-content/compare/v1.2.1...v1.3.0-next.1) (2026-12-12)
+
+### Features
+
+* **ci:** job security (gitleaks, Trivy, jscpd) y refactors para sonarjs y límites de tamaño ([5259893](https://github.com/josepanz/konnectere-content/commit/52598930d98bddb8bbcf74f6b3e7ad923f27d92e))
+
+### Bug Fixes
+
+* **security:** htmlToText decodifica entidades en una sola pasada ([9b21ad0](https://github.com/josepanz/konnectere-content/commit/9b21ad01d0cb2007c1f229b591fadd2defab070b))
+* **security:** htmlToText quita bloques style y script hasta que no cambie ([748316b](https://github.com/josepanz/konnectere-content/commit/748316b6f5e1e150079bf6275b7ecb25346c6440))
+
 ## [1.3.0-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.2.1...v1.3.0-beta.1) (2026-12-12)
 
 ### Features
