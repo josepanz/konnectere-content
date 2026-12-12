@@ -3,6 +3,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { RedisLike, StoredSession } from '@konnectere/bff-kit';
 import { AppModule, type AppModuleOptions } from '../../src/app.module.js';
 import { configureApp } from '../../src/bootstrap.js';
+import { LocalPubSub } from '../../src/notifications/stream.hub.js';
 import { MemoryContentRepository } from './memory.repository.js';
 import { testEnv } from './env.js';
 
@@ -73,7 +74,8 @@ export async function createTestApp(
         redis: fakeRedis(sessions),
         repository: repo,
         ...(options.catalog ? { catalog: options.catalog } : {}),
-        ...(options.pubsub ? { pubsub: options.pubsub } : {}),
+        // Sin Redis real en tests: SSE local salvo que el test pida otro transporte.
+        pubsub: options.pubsub ?? new LocalPubSub(),
       }),
     ],
   }).compile();
