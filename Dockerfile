@@ -1,14 +1,14 @@
 # syntax=docker/dockerfile:1.7
-# konnectere:keep (WITH_FCM: firebase-admin opcional; target `migrate`: imagen de migraciones de Prisma)
-# Plantilla Konnectere: BFF NestJS con Prisma. Dos targets:
+# Plantilla Konnectere: BFF NestJS (técnica de imagen mínima, ADR 0013). Reemplazar <mod> por el id del módulo.
+# Targets:
 #   runtime (por defecto, última etapa): sólo lo necesario para ejecutar la app; SIN la CLI de Prisma.
 #   migrate: CLI de Prisma + prisma/ + prisma.config.ts; su comando es `prisma migrate deploy` (se ejecuta como Job).
-#     docker build --target migrate -t konnectere-content-migrate:<v> .
+#     docker build --target migrate -t <repo>-migrate:<v> .
 ARG NODE_VERSION=24
 ARG PNPM_VERSION=12.29.0
 ARG MODULE_ID=content
-# FCM (push móvil) es opcional: firebase-admin pesa cientos de MB. Por defecto la imagen NO lo incluye;
-# para una imagen con FCM: docker build --build-arg WITH_FCM=true -t konnectere-content:<v>-fcm .
+# Dependencias opcionales pesadas (ej. firebase-admin para push móvil, cientos de MB): por defecto la imagen NO las
+# incluye; para una imagen con ellas: docker build --build-arg WITH_FCM=true -t <repo>:<v>-fcm .
 ARG WITH_FCM=false
 
 FROM node:${NODE_VERSION}-alpine AS base
@@ -70,9 +70,12 @@ fs.writeFileSync('package.json',JSON.stringify({name:'migrate',version:'0.0.0',p
     && pnpm install --no-frozen-lockfile --prod \
     && find node_modules/.pnpm -name '*.map' -delete
 
-# --- rootfs: Node + tini sin npm, corepack ni yarn (no se usan en runtime); se aplana en una sola capa ---
+# --- rootfs: Node + tini sin npm, corepack ni yarn (no se usan en runtime: el entrypoint es `node`; el tar embebido de npm
+# trae HIGH de Trivy image); se aplana en una sola capa. `apk upgrade` aplica los parches del SO publicados después de la
+# imagen base (sólo paquetes con fix) ---
 FROM node:${NODE_VERSION}-alpine AS rootfs
-RUN apk add --no-cache tini \
+RUN apk upgrade --no-cache \
+    && apk add --no-cache tini \
     && rm -rf /usr/local/lib/node_modules /usr/local/include /usr/local/bin/npm /usr/local/bin/npx \
               /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* /tmp/* /var/cache/apk/*
 
