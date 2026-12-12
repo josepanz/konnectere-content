@@ -1,0 +1,355 @@
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { ChannelRegistry, deliverPush, deliverWithFallback } from '../channels/registry.js';
+import { ContentCipher, canonicalJson, maskRecipient, sha256Hex } from '../common/crypto.js';
+import { APP_CONFIG, type AppConfig } from '../config/app-config.js';
+import { NotificationService } from '../notifications/notification.service.js';
+import {
+  type ContentPolicy,
+  ContentRepository,
+  decodeCursor,
+  encodeCursor,
+  type MessageRecord,
+  type MessageStatus,
+  type SeverityKey,
+} from '../repository/content.repository.js';
+import { TemplateService, type RenderedContent } from '../templates/template.service.js';
+import type { MessageResult, SendMessageRequest } from './message.dto.js';
+
+export interface CallerContext {
+  /** Identidad autenticada (id de la API key) o `admin:<userId>` para envíos manuales. */
+  callerId: string;
+  /** Servicio origen declarado (`X-Source-Service`) o, por defecto, el id del llamador. */
+  sourceService: string;
+  userReference?: string | undefined;
+  requestId?: string | undefined;
+}
+
+interface Outcome {
+  status: MessageStatus;
+  provider: string | null;
+  error: string | null;
+}
+
+export const toResult = (record: MessageRecord, replayed: boolean): MessageResult => ({
+  id: record.id,
+  channel: record.channel,
+  status: record.status,
+  provider: record.provider,
+  idempotencyKey: record.idempotencyKey,
+  error: record.error,
+  replayed,
+  createdAt: record.createdAt.toISOString(),
+  updatedAt: record.updatedAt.toISOString(),
+});
+
+@Injectable()
+export class MessageService {
+  private readonly cipher: ContentCipher;
+
+  constructor(
+    private readonly repo: ContentRepository,
+    private readonly templates: TemplateService,
+    private readonly registry: ChannelRegistry,
+    private readonly notifications: NotificationService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {
+    this.cipher = new ContentCipher(config.encryption.keys, config.encryption.activeKeyId);
+  }
+
+  /**
+   * Envía un mensaje con idempotencia por (llamador, `Idempotency-Key`):
+   * - misma clave y mismo contenido: devuelve el resultado guardado (`replayed: true`); si quedó
+   *   `UNAVAILABLE` (fallo transitorio) se reintenta la entrega sobre el mismo registro;
+   * - misma clave y contenido distinto: 409.
+   */
+  async send(
+    request: SendMessageRequest,
+    idempotencyKey: string,
+    caller: CallerContext,
+  ): Promise<{ result: MessageResult; created: boolean }> {
+    const contentHash = sha256Hex(canonicalJson(request));
+    const existing = await this.repo.findMessageByKey(caller.callerId, idempotencyKey);
+    if (existing) return this.replay(existing, contentHash, request);
+
+    const policy: ContentPolicy = request.contentPolicy ?? 'NONE';
+    if (policy === 'AUDIT' && !this.cipher.enabled) {
+      throw new UnprocessableEntityException(
+        'contentPolicy AUDIT requiere CONTENT_ENCRYPTION_KEYS',
+      );
+    }
+    const content = await this.build(request); // 422 si falta plantilla o falla el render
+    const { record, created } = await this.repo.createMessage({
+      channel: request.channel,
+      callerId: caller.callerId,
+      idempotencyKey,
+      sourceService: caller.sourceService,
+      userReference: caller.userReference ?? null,
+      requestId: caller.requestId ?? null,
+      recipient: this.recipientLabel(request),
+      templateKey: request.template ?? null,
+      contentHash,
+      contentPolicy: policy,
+    });
+    if (!created) return this.replay(record, contentHash, request);
+    return {
+      result: toResult(await this.dispatch(record, request, content), false),
+      created: true,
+    };
+  }
+
+  private async replay(
+    existing: MessageRecord,
+    contentHash: string,
+    request: SendMessageRequest,
+  ): Promise<{ result: MessageResult; created: boolean }> {
+    if (existing.contentHash !== contentHash) {
+      throw new ConflictException('La Idempotency-Key ya se usó con un contenido distinto');
+    }
+    if (existing.status === 'UNAVAILABLE') {
+      const content = await this.build(request);
+      return {
+        result: toResult(await this.dispatch(existing, request, content), true),
+        created: false,
+      };
+    }
+    return { result: toResult(existing, true), created: false };
+  }
+
+  private recipientLabel(request: SendMessageRequest): string | null {
+    if (request.to) return maskRecipient(request.to);
+    if (request.userIds) return `users:${new Set(request.userIds).size}`;
+    if (request.permission) return `permission:${request.permission}`;
+    return null;
+  }
+
+  /** Contenido final: plantilla renderizada o contenido directo. */
+  private async build(request: SendMessageRequest): Promise<RenderedContent> {
+    if (request.template) {
+      return this.templates.render({
+        key: request.template,
+        channel: request.channel,
+        locale: request.locale,
+        brandId: request.brandId,
+        data: request.templateData ?? {},
+      });
+    }
+    const text = request.text ?? request.body ?? '';
+    return {
+      ...(request.subject ? { subject: request.subject } : {}),
+      ...(request.channel === 'email' && request.body ? { html: request.body } : {}),
+      text,
+      templateKey: '',
+      templateVersion: 0,
+      locale: request.locale ?? this.config.defaultLocale,
+    };
+  }
+
+  private async dispatch(
+    record: MessageRecord,
+    request: SendMessageRequest,
+    content: RenderedContent,
+  ): Promise<MessageRecord> {
+    let outcome: Outcome;
+    try {
+      outcome = await this.deliver(record, request, content);
+    } catch (error) {
+      outcome = {
+        status: 'UNAVAILABLE',
+        provider: record.provider,
+        error: error instanceof Error ? error.message.slice(0, 300) : 'error interno',
+      };
+    }
+    const audit =
+      record.contentPolicy === 'AUDIT' && this.cipher.enabled && !record.contentEnc
+        ? this.cipher.seal(JSON.stringify({ to: request.to, userIds: request.userIds, ...content }))
+        : undefined;
+    return this.repo.updateMessage(record.id, {
+      ...outcome,
+      ...(audit
+        ? {
+            contentEnc: audit.payload,
+            contentKeyId: audit.keyId,
+            contentExpiresAt: new Date(
+              Date.now() + this.config.encryption.retentionDays * 86_400_000,
+            ),
+          }
+        : {}),
+    });
+  }
+
+  private async deliver(
+    record: MessageRecord,
+    request: SendMessageRequest,
+    content: RenderedContent,
+  ): Promise<Outcome> {
+    switch (request.channel) {
+      case 'email': {
+        const to = request.to as string;
+        const { result, provider } = await deliverWithFallback(this.registry.email, (p) =>
+          p.send({
+            to,
+            subject: content.subject ?? '',
+            text: content.text,
+            ...(content.html ? { html: content.html } : {}),
+          }),
+        );
+        return this.fromResult(result, provider);
+      }
+      case 'sms': {
+        const to = request.to as string;
+        const { result, provider } = await deliverWithFallback(this.registry.sms, (p) =>
+          p.send({ to, text: content.text }),
+        );
+        return this.fromResult(result, provider);
+      }
+      case 'push':
+        return this.deliverPush(request, content);
+      case 'inbox':
+        return this.deliverInbox(record, request, content);
+    }
+  }
+
+  private fromResult(
+    result: { outcome: 'accepted' | 'rejected' | 'unavailable'; reason?: string | undefined },
+    provider: string | undefined,
+  ): Outcome {
+    const status: MessageStatus =
+      result.outcome === 'accepted'
+        ? 'ACCEPTED'
+        : result.outcome === 'rejected'
+          ? 'REJECTED'
+          : 'UNAVAILABLE';
+    return {
+      status,
+      provider: provider ?? null,
+      error: status === 'ACCEPTED' ? null : (result.reason ?? null),
+    };
+  }
+
+  /** Destinatarios: lista explícita o usuarios vistos con el permiso. */
+  async resolveUsers(
+    request: Pick<SendMessageRequest, 'userIds' | 'permission'>,
+  ): Promise<string[]> {
+    if (request.userIds) return [...new Set(request.userIds)];
+    if (request.permission) return this.repo.findUserIdsByPermission(request.permission);
+    return [];
+  }
+
+  private async deliverPush(
+    request: SendMessageRequest,
+    content: RenderedContent,
+  ): Promise<Outcome> {
+    const users = await this.resolveUsers(request);
+    const subs = users.length > 0 ? await this.repo.listPushSubscriptions(users) : [];
+    if (subs.length === 0)
+      return { status: 'REJECTED', provider: null, error: 'sin suscripciones push' };
+    const outcome = await deliverPush(
+      this.registry.push,
+      {
+        title: content.subject ?? '',
+        body: content.text,
+        ...(request.link ? { link: request.link } : {}),
+        ...(request.data ? { data: request.data } : {}),
+      },
+      subs.map((s) => ({
+        id: s.id,
+        kind: s.kind,
+        target: s.target,
+        ...(s.subscription ? { subscription: s.subscription } : {}),
+      })),
+    );
+    await this.repo.removePushSubscriptionsByIds(outcome.gone);
+    const provider = outcome.delivered.join(',') || outcome.provider || null;
+    if (outcome.accepted > 0) return { status: 'ACCEPTED', provider, error: null };
+    if (outcome.unavailable > 0)
+      return { status: 'UNAVAILABLE', provider, error: 'providers push no disponibles' };
+    return { status: 'REJECTED', provider, error: 'push rechazado' };
+  }
+
+  private async deliverInbox(
+    record: MessageRecord,
+    request: SendMessageRequest,
+    content: RenderedContent,
+  ): Promise<Outcome> {
+    const users = await this.resolveUsers(request);
+    if (users.length === 0)
+      return { status: 'REJECTED', provider: 'inbox', error: 'sin destinatarios' };
+    await this.notifications.createFor(users, {
+      title: content.subject ?? '',
+      body: content.text,
+      category: request.category ?? 'general',
+      severity: (request.severity ?? 'info') as SeverityKey,
+      link: request.link ?? null,
+      data: request.data ?? null,
+      messageId: record.id,
+    });
+    return { status: 'ACCEPTED', provider: 'inbox', error: null };
+  }
+
+  // ---- consultas del ledger (admin) ----
+  async list(filter: {
+    status?: MessageStatus | undefined;
+    channel?: MessageRecord['channel'] | undefined;
+    sourceService?: string | undefined;
+    from?: Date | undefined;
+    to?: Date | undefined;
+    cursor?: string | undefined;
+    limit: number;
+  }) {
+    const cursor = filter.cursor ? decodeCursor(filter.cursor) : undefined;
+    if (filter.cursor && !cursor) throw new UnprocessableEntityException('cursor inválido');
+    const rows = await this.repo.listMessages({
+      limit: filter.limit + 1,
+      ...(filter.status ? { status: filter.status } : {}),
+      ...(filter.channel ? { channel: filter.channel } : {}),
+      ...(filter.sourceService ? { sourceService: filter.sourceService } : {}),
+      ...(filter.from ? { from: filter.from } : {}),
+      ...(filter.to ? { to: filter.to } : {}),
+      ...(cursor ? { cursor } : {}),
+    });
+    const page = rows.slice(0, filter.limit);
+    const last = page.at(-1);
+    return {
+      items: page.map((r) => this.summary(r)),
+      nextCursor: rows.length > filter.limit && last ? encodeCursor(last) : null,
+    };
+  }
+
+  summary(record: MessageRecord) {
+    return {
+      id: record.id,
+      channel: record.channel,
+      provider: record.provider,
+      status: record.status,
+      sourceService: record.sourceService,
+      userReference: record.userReference,
+      requestId: record.requestId,
+      recipient: record.recipient,
+      templateKey: record.templateKey,
+      contentPolicy: record.contentPolicy,
+      hasContent: record.contentEnc !== null,
+      contentExpiresAt: record.contentExpiresAt?.toISOString() ?? null,
+      error: record.error,
+      createdAt: record.createdAt.toISOString(),
+      updatedAt: record.updatedAt.toISOString(),
+    };
+  }
+
+  async detail(id: string, includeContent: boolean) {
+    const record = await this.repo.findMessage(id);
+    if (!record) throw new NotFoundException('Mensaje no encontrado');
+    let content: unknown;
+    if (includeContent && record.contentEnc && record.contentKeyId) {
+      content = JSON.parse(
+        this.cipher.open({ payload: record.contentEnc, keyId: record.contentKeyId }),
+      );
+    }
+    return { ...this.summary(record), ...(content !== undefined ? { content } : {}) };
+  }
+}

@@ -1,0 +1,134 @@
+import { z } from 'zod';
+
+const noLineBreaks = (value: string) => !/[\r\n]/.test(value);
+const idList = z.array(z.string().min(1).max(128)).min(1).max(1000);
+
+export const SEVERITIES = ['info', 'success', 'warning', 'error'] as const;
+
+/** Cuerpo de `POST /internal/messages`. */
+export const sendMessageSchema = z
+  .object({
+    channel: z.enum(['email', 'sms', 'push', 'inbox']),
+    to: z.string().min(3).max(320).optional(),
+    userIds: idList.optional(),
+    /** Sólo inbox/push: destinatarios = usuarios vistos con este permiso. */
+    permission: z.string().min(3).max(128).optional(),
+    template: z.string().min(1).max(100).optional(),
+    templateData: z.record(z.string(), z.unknown()).optional(),
+    locale: z.string().min(2).max(10).optional(),
+    subject: z
+      .string()
+      .min(1)
+      .max(998)
+      .refine(noLineBreaks, 'no puede contener saltos de línea')
+      .optional(),
+    /** Cuerpo HTML (email) o texto (inbox/push). Sin plantilla NO se escapa: es responsabilidad del emisor. */
+    body: z.string().min(1).max(200_000).optional(),
+    text: z.string().min(1).max(20_000).optional(),
+    brandId: z.string().min(1).max(64).optional(),
+    category: z.string().min(1).max(64).optional(),
+    severity: z.enum(SEVERITIES).optional(),
+    link: z.string().max(2000).optional(),
+    data: z.record(z.string(), z.unknown()).optional(),
+    contentPolicy: z.enum(['NONE', 'AUDIT']).optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    const issue = (message: string, path: string) =>
+      ctx.addIssue({ code: 'custom', message, path: [path] });
+    const direct =
+      value.subject !== undefined || value.body !== undefined || value.text !== undefined;
+    if (value.template && direct) issue('use `template` o contenido directo, no ambos', 'template');
+    if (!value.template && !direct) issue('falta `template` o contenido directo', 'template');
+    if (value.channel === 'email') {
+      if (!value.to || !z.email().safeParse(value.to).success)
+        issue('email destino inválido', 'to');
+      if (!value.template && (!value.subject || !(value.body ?? value.text))) {
+        issue('email directo requiere `subject` y `body` o `text`', 'subject');
+      }
+    }
+    if (value.channel === 'sms') {
+      if (!value.to || !/^\+?[0-9][0-9 ()-]{5,24}$/.test(value.to))
+        issue('teléfono destino inválido', 'to');
+      if (!value.template && !value.text) issue('sms directo requiere `text`', 'text');
+    }
+    if (value.channel === 'push' || value.channel === 'inbox') {
+      if (!value.userIds && !value.permission)
+        issue('requiere `userIds` o `permission`', 'userIds');
+      if (value.userIds && value.permission)
+        issue('use `userIds` o `permission`, no ambos', 'permission');
+      if (!value.template && (!value.subject || !(value.text ?? value.body))) {
+        issue('requiere `subject` (título) y `text` o `body`', 'subject');
+      }
+    }
+    if (
+      (value.channel === 'email' || value.channel === 'sms') &&
+      (value.userIds || value.permission)
+    ) {
+      issue('email/sms usan `to`', 'to');
+    }
+  });
+
+export type SendMessageRequest = z.infer<typeof sendMessageSchema>;
+
+export const IDEMPOTENCY_KEY = /^[A-Za-z0-9._:-]{8,128}$/;
+
+/** Cuerpo de `POST /internal/notifications/broadcast` y `/admin/notifications/broadcast`. */
+export const broadcastSchema = z
+  .object({
+    title: z.string().min(1).max(200).refine(noLineBreaks, 'no puede contener saltos de línea'),
+    body: z.string().min(1).max(5000),
+    category: z.string().min(1).max(64).optional(),
+    severity: z.enum(SEVERITIES).optional(),
+    link: z.string().max(2000).optional(),
+    data: z.record(z.string(), z.unknown()).optional(),
+    userIds: idList.optional(),
+    permission: z.string().min(3).max(128).optional(),
+    contentPolicy: z.enum(['NONE', 'AUDIT']).optional(),
+  })
+  .strict()
+  .refine((v) => (v.userIds ? 1 : 0) + (v.permission ? 1 : 0) === 1, {
+    message: 'indicar exactamente uno de `userIds` o `permission`',
+    path: ['userIds'],
+  });
+
+export type BroadcastRequest = z.infer<typeof broadcastSchema>;
+
+export const messageQuerySchema = z.object({
+  status: z.enum(['PENDING', 'ACCEPTED', 'REJECTED', 'UNAVAILABLE']).optional(),
+  channel: z.enum(['email', 'sms', 'push', 'inbox']).optional(),
+  sourceService: z.string().min(1).max(64).optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+  cursor: z.string().max(512).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export interface MessageResult {
+  id: string;
+  channel: string;
+  status: string;
+  provider: string | null;
+  idempotencyKey: string;
+  error: string | null;
+  /** `true` si la respuesta repite un envío anterior con la misma `Idempotency-Key`. */
+  replayed: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Un broadcast es un mensaje `inbox` (hereda ledger, idempotencia y auditoría). */
+export function broadcastToRequest(input: BroadcastRequest): SendMessageRequest {
+  return {
+    channel: 'inbox',
+    subject: input.title,
+    text: input.body,
+    ...(input.category ? { category: input.category } : {}),
+    ...(input.severity ? { severity: input.severity } : {}),
+    ...(input.link ? { link: input.link } : {}),
+    ...(input.data ? { data: input.data } : {}),
+    ...(input.userIds ? { userIds: input.userIds } : {}),
+    ...(input.permission ? { permission: input.permission } : {}),
+    ...(input.contentPolicy ? { contentPolicy: input.contentPolicy } : {}),
+  };
+}
