@@ -1,0 +1,149 @@
+// Esquema de konnectere-content. Postgres 18 (uuidv7() nativo).
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Channel {
+  EMAIL
+  SMS
+  PUSH
+  INBOX
+}
+
+enum MessageStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  UNAVAILABLE
+}
+
+enum ContentPolicy {
+  NONE
+  AUDIT
+}
+
+enum Severity {
+  INFO
+  SUCCESS
+  WARNING
+  ERROR
+}
+
+enum PushKind {
+  WEBPUSH
+  FCM
+}
+
+/// Marca (branding) de los emails: cabecera, pie y colores.
+model Layout {
+  id              String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  brandId         String   @unique
+  name            String
+  headerHtml      String   @default("")
+  footerHtml      String   @default("")
+  primaryColor    String   @default("#2563eb")
+  backgroundColor String   @default("#f4f4f5")
+  textColor       String   @default("#18181b")
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("layout")
+}
+
+/// Plantilla versionada por (key, canal, locale).
+model Template {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  key       String
+  channel   Channel
+  locale    String
+  subject   String?
+  bodyHtml  String?
+  bodyText  String
+  version   Int      @default(1)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([key, channel, locale, version])
+  @@index([key, channel, locale, active])
+  @@map("template")
+}
+
+/// Ledger de mensajes. `callerId` = servicio autenticado por API key; la clave de idempotencia es única por él.
+model Message {
+  id                String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  channel           Channel
+  provider          String?
+  status            MessageStatus @default(PENDING)
+  callerId          String
+  idempotencyKey    String
+  sourceService     String
+  userReference     String?
+  requestId         String?
+  recipient         String?
+  templateKey       String?
+  contentHash       String
+  contentPolicy     ContentPolicy @default(NONE)
+  contentEnc        String?
+  contentKeyId      String?
+  contentExpiresAt  DateTime?     @db.Timestamptz(3)
+  error             String?
+  createdAt         DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
+
+  @@unique([callerId, idempotencyKey])
+  @@index([createdAt(sort: Desc), id])
+  @@index([status, channel])
+  @@index([contentExpiresAt])
+  @@map("message")
+}
+
+/// Notificación del centro de notificaciones de un usuario.
+model Notification {
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId    String
+  title     String
+  body      String
+  category  String    @default("general")
+  severity  Severity  @default(INFO)
+  link      String?
+  data      Json?
+  messageId String?   @db.Uuid
+  readAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, createdAt(sort: Desc), id])
+  @@index([userId, readAt])
+  @@index([readAt])
+  @@map("notification")
+}
+
+model PushSubscription {
+  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId       String
+  kind         PushKind
+  /// Token FCM o endpoint Web Push (clave natural de la suscripción).
+  target       String
+  subscription Json?
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([userId, target])
+  @@index([userId])
+  @@map("push_subscription")
+}
+
+/// Usuarios vistos por el servicio (para broadcast por permiso). No es un directorio autoritativo.
+model KnownUser {
+  userId      String   @id
+  permissions String[]
+  lastSeenAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("known_user")
+}
