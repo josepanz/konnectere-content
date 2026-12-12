@@ -44,12 +44,12 @@ Cada canal tiene una **cadena ordenada de providers** (`EMAIL_PROVIDERS`, `SMS_P
 que **acepta** gana; un **rechazo definitivo** (destinatario inválido, 4xx) corta la cadena; un fallo **transitorio**
 pasa al siguiente (fallback). El ledger guarda qué provider entregó.
 
-| Canal   | Providers                                                                                                               |
-| ------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `email` | `smtp` (nodemailer; en dev, Mailpit en `localhost:1025`), `log`                                                         |
-| `sms`   | `http` genérico (URL, método, headers y plantilla de body JSON con `{to}`/`{text}`, ruta del id en la respuesta), `log` |
-| `push`  | `webpush` (VAPID), `fcm` (opcional: sólo con credenciales; `firebase-admin` se carga en el primer envío), `log`         |
-| `inbox` | Centro de notificaciones (siempre activo): persiste y emite por SSE                                                     |
+| Canal   | Providers                                                                                                                                        |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `email` | `smtp` (nodemailer; en dev, Mailpit en `localhost:1025`), `log`                                                                                  |
+| `sms`   | `http` genérico (URL, método, headers y plantilla de body JSON con `{to}`/`{text}`, ruta del id en la respuesta), `log`                          |
+| `push`  | `webpush` (VAPID), `fcm` (opcional: `firebase-admin` es una `optionalDependency` que la imagen por defecto NO trae; ver "Imagen con FCM"), `log` |
+| `inbox` | Centro de notificaciones (siempre activo): persiste y emite por SSE                                                                              |
 
 Resultados del ledger: `PENDING` (en curso), `ACCEPTED`, `REJECTED` (definitivo), `UNAVAILABLE` (transitorio; el mismo
 `Idempotency-Key` reintenta la entrega sobre el mismo registro).
@@ -106,6 +106,7 @@ Cabeceras: `Idempotency-Key` (**obligatoria**, 8-128 caracteres), `X-Source-Serv
 Respuesta `{ id, channel, status, provider, idempotencyKey, error, replayed, createdAt, updatedAt }`: **201** al crear,
 **200** al repetir (mismo contenido), **409** si la clave se reutiliza con contenido distinto. La clave es única **por
 servicio llamador** (la identidad sale de la API key, no de `X-Source-Service`, que sólo etiqueta).
+El broadcast (interno y admin) responde además `recipients` (cantidad de usuarios resueltos). `reference` en `GET /admin/messages` filtra por `X-User-Reference` (con índice).
 `permission` envía a los usuarios que ya usaron el servicio con ese permiso (o `platform:admin`).
 
 `contentPolicy`: `NONE` (por defecto: sólo hash y metadatos) o `AUDIT` (contenido cifrado AES-256-GCM con `keyId`, vence a
@@ -113,15 +114,16 @@ los `CONTENT_AUDIT_RETENTION_DAYS` y lo borra la purga programada). Los destinat
 
 ### Admin (sesión + permisos; mutaciones con CSRF)
 
-| Ruta                                                                       | Permiso                                                                     |
-| -------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `GET /admin/templates`, `GET /admin/templates/:id`                         | `content:templates.read`                                                    |
-| `POST /admin/templates`, `PUT/DELETE /admin/templates/:id`                 | `content:templates.write`                                                   |
-| `POST /admin/templates/:key/preview` `{channel?, locale?, brandId?, data}` | `content:templates.read`                                                    |
-| `GET /admin/layouts`; `POST/PUT/DELETE /admin/layouts[/:id]`               | `templates.read` / `templates.write`                                        |
-| `GET /admin/messages?status&channel&sourceService&from&to&cursor&limit`    | `content:messages.read`                                                     |
-| `GET /admin/messages/:id` (contenido descifrado sólo con AUDIT)            | `content:messages.read` + `content:messages.read-content` para el contenido |
-| `POST /admin/notifications/broadcast`                                      | `content:notifications.send`                                                |
+| Ruta                                                                                                                           | Permiso                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `GET /admin/templates`, `GET /admin/templates/:id`                                                                             | `content:templates.read`                                                    |
+| `POST /admin/templates`, `PUT/DELETE /admin/templates/:id`                                                                     | `content:templates.write`                                                   |
+| `POST /admin/templates/:key/preview` `{channel?, locale?, brandId?, data}`                                                     | `content:templates.read`                                                    |
+| `POST /admin/templates/preview` `{channel?, locale?, brandId?, subject?, html?, text?, templateData?}` (borrador, no persiste) | `content:templates.read`                                                    |
+| `GET /admin/layouts`; `POST/PUT/DELETE /admin/layouts[/:id]`                                                                   | `templates.read` / `templates.write`                                        |
+| `GET /admin/messages?status&channel&sourceService&reference&from&to&cursor&limit`                                              | `content:messages.read`                                                     |
+| `GET /admin/messages/:id` (contenido descifrado sólo con AUDIT)                                                                | `content:messages.read` + `content:messages.read-content` para el contenido |
+| `POST /admin/notifications/broadcast`                                                                                          | `content:notifications.send`                                                |
 
 `platform:admin` satisface cualquiera. Los client roles `content:*` ya están en el realm de dev del platform.
 
@@ -188,6 +190,18 @@ Scripts: `pnpm lint` · `pnpm typecheck` · `pnpm test` (unit + e2e + cobertura 
 
 Docker: `docker build --secret id=npm_token,env=NPM_TOKEN -t konnectere-content:local .` y
 `docker compose --profile content up -d` desde el compose del platform.
+
+### Imagen con FCM
+
+`firebase-admin` (FCM) pesa cientos de MB, así que es una `optionalDependency` y la imagen por defecto se construye
+**sin** ella (`--build-arg WITH_FCM=false`). Si `PUSH_PROVIDERS` incluye `fcm` y el paquete no está instalado, el
+servicio falla al arrancar con un mensaje claro. Para una imagen con FCM:
+
+```bash
+docker build --secret id=npm_token,env=NPM_TOKEN --build-arg WITH_FCM=true -t konnectere-content:<version>-fcm .
+```
+
+(las imágenes que publica CI son las livianas; la variante `-fcm` se construye a demanda con el comando anterior).
 
 ## Seguridad
 

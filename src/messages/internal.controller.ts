@@ -15,6 +15,7 @@ import type { Response } from 'express';
 import { parseOrBadRequest } from '../common/zod.js';
 import {
   broadcastSchema,
+  type BroadcastResult,
   broadcastToRequest,
   IDEMPOTENCY_KEY,
   type MessageResult,
@@ -95,7 +96,7 @@ export class InternalController {
     @Headers() headers: Headers_,
     @Body() body: unknown,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<MessageResult> {
+  ): Promise<BroadcastResult> {
     const input = parseOrBadRequest(broadcastSchema, body);
     const request = broadcastToRequest(input);
     const { result, created } = await this.messages.send(
@@ -104,6 +105,6 @@ export class InternalController {
       callerFrom(service, headers),
     );
     res.status(created ? 201 : 200);
-    return result;
+    return { ...result, recipients: (await this.messages.resolveUsers(request)).length };
   }
 }

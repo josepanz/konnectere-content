@@ -200,6 +200,7 @@ export class PrismaContentRepository extends ContentRepository implements OnModu
         ...(filter.status ? { status: filter.status } : {}),
         ...(filter.channel ? { channel: channelToDb(filter.channel) } : {}),
         ...(filter.sourceService ? { sourceService: filter.sourceService } : {}),
+        ...(filter.reference ? { userReference: filter.reference } : {}),
         ...(filter.from || filter.to
           ? {
               createdAt: {

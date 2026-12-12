@@ -236,6 +236,14 @@ describe('FcmPushProvider', () => {
     });
     expect(send.mock.calls[0]?.[0]).toMatchObject({ data: { link: '/x', n: '1' } });
   });
+  it('falla al construirse si firebase-admin no está instalado (dependencia opcional)', () => {
+    expect(() => new FcmPushProvider({}, undefined, () => false)).toThrow(
+      /firebase-admin no está instalado.*WITH_FCM=true/,
+    );
+    // con un cliente inyectado no hace falta el paquete
+    expect(() => new FcmPushProvider({}, { send: vi.fn() }, () => false)).not.toThrow();
+    expect(() => new FcmPushProvider({}, undefined, () => true)).not.toThrow();
+  });
   it('sin credenciales queda unavailable (no rompe)', async () => {
     const provider = new FcmPushProvider({});
     expect(await provider.send({ title: 't', body: 'b' }, [targets[0] as PushTarget])).toEqual({

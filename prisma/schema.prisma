@@ -101,6 +101,7 @@ model Message {
   @@unique([callerId, idempotencyKey])
   @@index([createdAt(sort: Desc), id])
   @@index([status, channel])
+  @@index([userReference, createdAt(sort: Desc), id])
   @@index([contentExpiresAt])
   @@map("message")
 }
