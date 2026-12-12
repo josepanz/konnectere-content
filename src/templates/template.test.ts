@@ -88,7 +88,7 @@ describe('TemplateService', () => {
     });
     const out = await s.templates.render({ key: 'x', channel: 'email', data: { a: '<i>' } });
     expect(out.html).toBe('<p>&lt;i&gt;</p>');
-    expect(out.text).toBe('<p>&lt;i&gt;</p>'.replace(/<[^>]+>/g, '').replace('&lt;i&gt;', '<i>'));
+    expect(out.text).toBe('<i>');
     const html = wrapWithLayout(
       '<p>x</p>',
       { ...layout, backgroundColor: 'red;}</style><script>', primaryColor: 'javascript:' },

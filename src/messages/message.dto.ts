@@ -5,8 +5,7 @@ const idList = z.array(z.string().min(1).max(128)).min(1).max(1000);
 
 export const SEVERITIES = ['info', 'success', 'warning', 'error'] as const;
 
-/** Cuerpo de `POST /internal/messages`. */
-export const sendMessageSchema = z
+const sendMessageObject = z
   .object({
     channel: z.enum(['email', 'sms', 'push', 'inbox']),
     to: z.string().min(3).max(320).optional(),
@@ -32,42 +31,53 @@ export const sendMessageSchema = z
     data: z.record(z.string(), z.unknown()).optional(),
     contentPolicy: z.enum(['NONE', 'AUDIT']).optional(),
   })
-  .strict()
-  .superRefine((value, ctx) => {
-    const issue = (message: string, path: string) =>
-      ctx.addIssue({ code: 'custom', message, path: [path] });
-    const direct =
-      value.subject !== undefined || value.body !== undefined || value.text !== undefined;
-    if (value.template && direct) issue('use `template` o contenido directo, no ambos', 'template');
-    if (!value.template && !direct) issue('falta `template` o contenido directo', 'template');
-    if (value.channel === 'email') {
-      if (!value.to || !z.email().safeParse(value.to).success)
-        issue('email destino inválido', 'to');
-      if (!value.template && (!value.subject || !(value.body ?? value.text))) {
-        issue('email directo requiere `subject` y `body` o `text`', 'subject');
-      }
-    }
-    if (value.channel === 'sms') {
-      if (!value.to || !/^\+?[0-9][0-9 ()-]{5,24}$/.test(value.to))
-        issue('teléfono destino inválido', 'to');
-      if (!value.template && !value.text) issue('sms directo requiere `text`', 'text');
-    }
-    if (value.channel === 'push' || value.channel === 'inbox') {
-      if (!value.userIds && !value.permission)
-        issue('requiere `userIds` o `permission`', 'userIds');
-      if (value.userIds && value.permission)
-        issue('use `userIds` o `permission`, no ambos', 'permission');
-      if (!value.template && (!value.subject || !(value.text ?? value.body))) {
-        issue('requiere `subject` (título) y `text` o `body`', 'subject');
-      }
-    }
-    if (
-      (value.channel === 'email' || value.channel === 'sms') &&
-      (value.userIds || value.permission)
-    ) {
-      issue('email/sms usan `to`', 'to');
-    }
-  });
+  .strict();
+
+type MessageInput = z.infer<typeof sendMessageObject>;
+type ReportIssue = (message: string, path: string) => void;
+
+function checkEmail(value: MessageInput, issue: ReportIssue): void {
+  if (!value.to || !z.email().safeParse(value.to).success) issue('email destino inválido', 'to');
+  if (!value.template && (!value.subject || !(value.body ?? value.text))) {
+    issue('email directo requiere `subject` y `body` o `text`', 'subject');
+  }
+}
+
+function checkSms(value: MessageInput, issue: ReportIssue): void {
+  if (!value.to || !/^\+?[0-9][0-9 ()-]{5,24}$/.test(value.to))
+    issue('teléfono destino inválido', 'to');
+  if (!value.template && !value.text) issue('sms directo requiere `text`', 'text');
+}
+
+function checkPushOrInbox(value: MessageInput, issue: ReportIssue): void {
+  if (!value.userIds && !value.permission) issue('requiere `userIds` o `permission`', 'userIds');
+  if (value.userIds && value.permission)
+    issue('use `userIds` o `permission`, no ambos', 'permission');
+  if (!value.template && (!value.subject || !(value.text ?? value.body))) {
+    issue('requiere `subject` (título) y `text` o `body`', 'subject');
+  }
+}
+
+function checkMessage(value: MessageInput, issue: ReportIssue): void {
+  const direct =
+    value.subject !== undefined || value.body !== undefined || value.text !== undefined;
+  if (value.template && direct) issue('use `template` o contenido directo, no ambos', 'template');
+  if (!value.template && !direct) issue('falta `template` o contenido directo', 'template');
+  if (value.channel === 'email') checkEmail(value, issue);
+  if (value.channel === 'sms') checkSms(value, issue);
+  if (value.channel === 'push' || value.channel === 'inbox') checkPushOrInbox(value, issue);
+  if (
+    (value.channel === 'email' || value.channel === 'sms') &&
+    (value.userIds || value.permission)
+  ) {
+    issue('email/sms usan `to`', 'to');
+  }
+}
+
+/** Cuerpo de `POST /internal/messages`. */
+export const sendMessageSchema = sendMessageObject.superRefine((value, ctx) =>
+  checkMessage(value, (message, path) => ctx.addIssue({ code: 'custom', message, path: [path] })),
+);
 
 export type SendMessageRequest = z.infer<typeof sendMessageSchema>;
 

@@ -14,8 +14,6 @@ import {
   SessionModule,
   type RedisLike,
 } from '@konnectere/bff-kit';
-import { randomUUID } from 'node:crypto';
-import type { IncomingMessage } from 'node:http';
 import { LoggerModule } from 'nestjs-pino';
 import {
   AdminLayoutsController,
@@ -25,6 +23,7 @@ import {
 import { defaultCatalog } from './channels/catalog.js';
 import { ChannelRegistry } from './channels/registry.js';
 import { PROVIDER_CATALOG, type ProviderCatalog } from './channels/types.js';
+import { pinoHttpOptions, sessionModuleOptions } from './app.module-options.js';
 import { APP_CONFIG, type AppConfig, loadConfig } from './config/app-config.js';
 import { HealthController } from './health/health.controller.js';
 import { InternalController } from './messages/internal.controller.js';
@@ -57,74 +56,15 @@ export interface AppModuleOptions {
   pubsub?: PubSub;
 }
 
-const REQUEST_ID = /^[A-Za-z0-9._-]{8,128}$/;
-
 @Module({})
 export class AppModule implements NestModule {
   static forRoot(options: AppModuleOptions = {}): DynamicModule {
     const config: AppConfig = loadConfig(options.env ?? process.env);
-    const session = config.session;
     return {
       module: AppModule,
       imports: [
-        LoggerModule.forRoot({
-          pinoHttp: {
-            level: config.logLevel,
-            // Nunca loguear cookies, claves ni contenido de mensajes.
-            redact: {
-              paths: [
-                'req.headers.cookie',
-                'req.headers.authorization',
-                'req.headers["x-api-key"]',
-                'req.headers["x-csrf-token"]',
-                'res.headers["set-cookie"]',
-                '*.password',
-                '*.token',
-                '*.apiKey',
-                '*.body',
-                '*.html',
-                '*.text',
-              ],
-              censor: '[redacted]',
-            },
-            genReqId: (req: IncomingMessage) => {
-              const incoming = req.headers['x-request-id'];
-              const value = Array.isArray(incoming) ? incoming[0] : incoming;
-              const id = value && REQUEST_ID.test(value) ? value : randomUUID();
-              req.headers['x-request-id'] = id;
-              return id;
-            },
-            customProps: (req: IncomingMessage) => ({ requestId: req.headers['x-request-id'] }),
-            serializers: {
-              req: (req: { id: string; method: string; url: string }) => ({
-                id: req.id,
-                method: req.method,
-                url: req.url.split('?')[0],
-              }),
-            },
-            ...(config.nodeEnv === 'development'
-              ? { transport: { target: 'pino-pretty', options: { singleLine: true } } }
-              : {}),
-          },
-        }),
-        SessionModule.forRoot({
-          ...(session.strategy === 'jwt'
-            ? {
-                strategy: 'jwt' as const,
-                jwt: {
-                  keys: session.jwtKeys,
-                  ...(session.jwtActiveKid ? { activeKid: session.jwtActiveKid } : {}),
-                  ...(session.jwtMaxBytes ? { maxBytes: session.jwtMaxBytes } : {}),
-                },
-              }
-            : {
-                strategy: 'redis' as const,
-                ...(options.redis
-                  ? { redis: options.redis }
-                  : { redisUrl: session.redisUrl as string }),
-              }),
-          serviceKeys: config.serviceKeys,
-        }),
+        LoggerModule.forRoot({ pinoHttp: pinoHttpOptions(config) }),
+        SessionModule.forRoot(sessionModuleOptions(config, options.redis)),
         ThrottlerModule.forRoot([
           { name: 'default', ttl: config.rateLimit.ttlMs, limit: config.rateLimit.max },
         ]),

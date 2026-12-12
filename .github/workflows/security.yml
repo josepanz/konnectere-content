@@ -1,0 +1,204 @@
+# Plantilla Konnectere: seguridad y calidad en CI (ADR 0014). Workflow reutilizable que invocan ci.yml (job `security`).
+# - Siempre activo (gratis también en repos privados) y falla ante hallazgos: gitleaks, Trivy fs y jscpd.
+# - Toggles (gratis sólo en repos públicos): corren si el repo es público o si la variable del repo vale 'true'.
+#     SECURITY_CODEQL | SECURITY_DEPENDENCY_REVIEW | SECURITY_SARIF_UPLOAD | SECURITY_SONAR (+ secret SONAR_TOKEN)
+#   Encender: gh variable set SECURITY_CODEQL --body true -R josepanz/<repo>
+name: Security
+
+on:
+  workflow_call:
+    secrets:
+      SONAR_TOKEN:
+        required: false
+
+env:
+  GITLEAKS_VERSION: '8.30.1'
+  # sha256 del tarball oficial (gitleaks_<versión>_checksums.txt de la release). Al subir de versión, actualizar ambos.
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      # Subida SARIF a code scanning: sólo repos públicos o con la variable activa. El escaneo corre siempre.
+      SARIF_UPLOAD: ${{ github.event.repository.private == false || vars.SECURITY_SARIF_UPLOAD == 'true' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # --- gitleaks: historial completo en push; rango base..head en PRs. Los valores se redactan en el log. ---
+      - name: Instalar gitleaks (checksum verificado)
+        run: |
+          set -euo pipefail
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${tarball}"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/gitleaks-bin"
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP/gitleaks-bin" gitleaks
+          echo "$RUNNER_TEMP/gitleaks-bin" >> "$GITHUB_PATH"
+      - name: gitleaks (secretos)
+        id: gitleaks
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -uo pipefail
+          args=(git --redact --no-banner --report-format sarif --report-path gitleaks.sarif --exit-code 1)
+          [ -f .gitleaks.toml ] && args+=(--config .gitleaks.toml)
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            args+=(--log-opts "${BASE_SHA}..${HEAD_SHA}")
+          fi
+          gitleaks "${args[@]}"
+          code=$?
+          {
+            echo '### gitleaks'
+            if [ "$code" -eq 0 ]; then echo 'Sin secretos.'; else echo "Hallazgos: $(grep -c '"ruleId"' gitleaks.sarif || true) (ver el log y el SARIF)."; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+
+      # --- Trivy fs: vulnerabilidades del lockfile + misconfig (Dockerfile, k8s, compose) + secretos ---
+      - name: Trivy fs (SARIF)
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          version: v0.77.0
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: sarif
+          limit-severities-for-sarif: true
+          output: trivy-fs.sarif
+          exit-code: '0'
+      - name: Trivy fs (resumen y gate)
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          version: v0.77.0
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: table
+          output: trivy-fs.txt
+          exit-code: '1'
+      - name: Resumen de Trivy
+        if: always()
+        run: |
+          {
+            echo '### Trivy fs (HIGH, CRITICAL, sin fix pendiente excluido)'
+            echo '```'
+            cat trivy-fs.txt 2>/dev/null || echo 'sin salida'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Subir SARIF de Trivy
+        if: always() && env.SARIF_UPLOAD == 'true' && hashFiles('trivy-fs.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
+      - name: Subir SARIF de gitleaks
+        if: always() && env.SARIF_UPLOAD == 'true' && hashFiles('gitleaks.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks
+
+      # --- jscpd: duplicación en src/ (umbral y exclusiones en .jscpd.json) ---
+      - uses: pnpm/action-setup@v6
+        if: always() && hashFiles('.jscpd.json') != ''
+      - uses: actions/setup-node@v7
+        if: always() && hashFiles('.jscpd.json') != ''
+        with:
+          node-version-file: .nvmrc
+      - name: jscpd (duplicación de código)
+        if: always() && hashFiles('.jscpd.json') != ''
+        run: pnpm dlx jscpd@5.4.3 --config .jscpd.json
+
+  codeql:
+    name: codeql
+    if: github.event.repository.private == false || vars.SECURITY_CODEQL == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript,actions
+          build-mode: none
+      - uses: github/codeql-action/analyze@v4
+
+  dependency-review:
+    name: dependency-review
+    if: github.event_name == 'pull_request' && (github.event.repository.private == false || vars.SECURITY_DEPENDENCY_REVIEW == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: on-failure
+
+  sonarcloud:
+    name: sonarcloud
+    if: vars.SECURITY_SONAR == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      # Los secrets no se pueden usar en `if:`: se mapean a env y se decide en un step.
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_ORG: ${{ vars.SONAR_ORG }}
+      SONAR_PROJECT_KEY: ${{ github.repository_owner }}_${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar credenciales
+        id: gate
+        run: |
+          if [ -z "$SONAR_TOKEN" ] || [ -z "$SONAR_ORG" ] || [ ! -f sonar-project.properties ]; then
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+            echo '### SonarCloud omitido' >> "$GITHUB_STEP_SUMMARY"
+            echo 'Falta el secret `SONAR_TOKEN`, la variable `SONAR_ORG` o el archivo `sonar-project.properties`.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Preparar sonar-project.properties
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          envsubst '${SONAR_ORG} ${SONAR_PROJECT_KEY}' < sonar-project.properties > "$RUNNER_TEMP/sonar.properties"
+          cp "$RUNNER_TEMP/sonar.properties" sonar-project.properties
+      - uses: SonarSource/sonarqube-scan-action@v8
+        if: steps.gate.outputs.run == 'true'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
