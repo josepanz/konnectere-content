@@ -1,3 +1,9 @@
+## [1.4.0-next.1](https://github.com/josepanz/konnectere-content/compare/v1.3.0...v1.4.0-next.1) (2026-12-12)
+
+### Features
+
+* **docker:** Dockerfile desde la plantilla unificada y compose con servicio de migración ([58b345e](https://github.com/josepanz/konnectere-content/commit/58b345e9d0504e69436af3760bde1944187cc164))
+
 ## [1.4.0-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.3.0...v1.4.0-beta.1) (2026-12-12)
 
 ### Features
