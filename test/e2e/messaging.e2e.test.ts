@@ -71,6 +71,10 @@ const m2m = (t: TestApp, url: string, key: string) =>
     .set('X-Api-Key', API_KEY)
     .set('Idempotency-Key', key);
 
+/** Altera el primer carácter de la firma (siempre cambia, a diferencia de fijarlo a un valor). */
+const tamper = (url: string) =>
+  url.replace(/sig=(.)/, (_m, c: string) => `sig=${c === 'f' ? '0' : 'f'}`);
+
 const inboxTitles = async (t: TestApp, sid: string) =>
   ((await as(t, sid).get('/notifications/me')).body.items as { title: string }[]).map(
     (i) => i.title,
@@ -327,7 +331,7 @@ describe('imágenes por URL prefirmada', () => {
     expect((await admin.post('/admin/broadcasts').send(body)).status).toBe(422);
     const rel = (ticket.uploadUrl as string).replace(P, '');
     // firma alterada, tamaño distinto y tipo distinto se rechazan
-    expect((await putTo(t, `${P}${rel.replace(/sig=./, 'sig=0')}`, PNG)).status).toBe(403);
+    expect((await putTo(t, `${P}${tamper(rel)}`, PNG)).status).toBe(403);
     expect((await putTo(t, `${P}${rel}`, Buffer.concat([PNG, PNG]))).status).toBe(422);
     expect((await putTo(t, `${P}${rel}`, PNG, 'image/jpeg')).status).toBe(403);
     expect((await putTo(t, `${P}${rel}`, PNG)).status).toBe(204);
@@ -349,7 +353,7 @@ describe('imágenes por URL prefirmada', () => {
     expect(img.status).toBe(200);
     expect(img.headers['content-type']).toBe('image/png');
     expect(Buffer.from(img.body).equals(PNG)).toBe(true);
-    const tampered = item.imageUrl.replace(/sig=./, 'sig=0');
+    const tampered = tamper(item.imageUrl);
     expect((await request(t.app.getHttpServer()).get(tampered)).status).toBe(403);
     const expired = item.imageUrl.replace(/exp=\d+/, 'exp=1');
     expect((await request(t.app.getHttpServer()).get(expired)).status).toBe(403);
