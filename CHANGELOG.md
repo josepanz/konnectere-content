@@ -1,3 +1,10 @@
+## [1.4.4-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.4.3...v1.4.4-beta.1) (2026-12-13)
+
+### Bug Fixes
+
+* **ci:** el smoke de imagen deshabilita sms/push en vez de usar el proveedor log ([1b6aeec](https://github.com/josepanz/konnectere-content/commit/1b6aeec61901fa1a529f2137d3ccafd6f1397ce9))
+* **content:** log falla en produccion, replay de PENDING, broadcast idempotente, layouts versionados ([e9d25b3](https://github.com/josepanz/konnectere-content/commit/e9d25b384287b45006fab3d75ec1639859721685))
+
 ## [1.4.3](https://github.com/josepanz/konnectere-content/compare/v1.4.2...v1.4.3) (2026-12-13)
 
 ### Bug Fixes
