@@ -246,7 +246,9 @@ describe('MessageService: contentPolicy AUDIT', () => {
     const row = s.repo.messages[0];
     expect(row?.contentKeyId).toBe('k1');
     expect(row?.contentEnc).toBeTruthy();
-    expect(row?.contentEnc).not.toContain('Ana');
+    // Plaintext completo y largo: un fragmento corto (p. ej. "Ana") puede aparecer por azar en el base64 aleatorio.
+    expect(row?.contentEnc).not.toContain('Te damos la bienvenida, Ana');
+    expect(row?.contentEnc).not.toContain('ana@example.test');
     const days = ((row?.contentExpiresAt?.getTime() ?? 0) - Date.now()) / 86_400_000;
     expect(days).toBeGreaterThan(29.9);
     expect(days).toBeLessThanOrEqual(30);

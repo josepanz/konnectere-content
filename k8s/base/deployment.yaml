@@ -1,4 +1,4 @@
-# konnectere:keep
+# konnectere:keep (readiness en /health/ready, que consulta la base; la migración es el Job de k8s/components/migrate)
 # Variante BFF por defecto (puerto 3000, health en /api/<mod>/v1/health).
 # Variante web: usar el componente components/web (puerto 8080, /healthz, volúmenes tmp para nginx).
 apiVersion: apps/v1
