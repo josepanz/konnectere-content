@@ -1,6 +1,6 @@
 # Endpoints de konnectere-content
 
-Referencia de **todos** los endpoints HTTP, extraída de `src/admin/admin.controllers.ts`, `src/messages/internal.controller.ts`, `src/notifications/me.controller.ts`, `src/notifications/push.controller.ts`, `src/health/health.controller.ts` y los DTOs (`src/messages/message.dto.ts`, `src/notifications/*.ts`). Total: **27 endpoints**: 14 de administración, 2 M2M, 6 de notificaciones del usuario, 3 de push y 2 de health.
+Referencia de **todos** los endpoints HTTP, extraída de `src/admin/admin.controllers.ts`, `src/messages/internal.controller.ts`, `src/notifications/me.controller.ts`, `src/notifications/push.controller.ts`, `src/health/health.controller.ts` y los DTOs (`src/messages/message.dto.ts`, `src/notifications/*.ts`). Total: **27 endpoints** en esta parte (14 de administración, 2 M2M, 6 de notificaciones del usuario, 3 de push y 2 de health) más **36** del capítulo [Mensajería avanzada](#mensajería-avanzada) (63 en total).
 
 ## Convenciones comunes
 
@@ -741,3 +741,129 @@ curl -s "$CONTENT/health/ready"
 | 409    | Idempotency-Key reutilizada con un contenido distinto.                                                                                                 |
 | 422    | Plantilla inexistente o sin versión activa (también en previews), render fallido, `contentPolicy: AUDIT` sin claves de cifrado, o un destino inválido. |
 | 429    | Rate limit, o demasiadas conexiones SSE del mismo usuario.                                                                                             |
+
+---
+
+# Mensajería avanzada
+
+Capítulo agregado con la migración `20261213100000_messaging_v2`. Prefijo `/api/content/v1`. Las convenciones del inicio (sesión, CSRF, M2M, errores `problem+json`, `If-Match`) valen igual. Total con este capítulo: **63 endpoints**.
+
+## A. Conceptos transversales
+
+| Tema               | Regla                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Auditoría          | `createdBy`, `updatedBy` y `deletedBy` salen **siempre** de la sesión autenticada (`session.userId`). Un cuerpo con `createdBy` es **400** (`.strict()`); los headers `X-User-Id`/`X-Created-By` se ignoran.                                                                                                                                                                                                                                             |
+| Versionado         | Editar, activar/desactivar exige `If-Match: "<version>"` o `version` en el cuerpo: **428** sin versión, **409** si cambió. Borrar acepta `If-Match` opcional.                                                                                                                                                                                                                                                                                            |
+| Baja lógica        | `DELETE` marca `deletedAt/deletedBy`; la fila se conserva (auditoría) y se ve con `?deleted=true`. Un broadcast enviado y borrado/desactivado **se oculta** de los inbox (no se destruyen las notificaciones).                                                                                                                                                                                                                                           |
+| Mínimo privilegio  | El backoffice **no tiene ningún endpoint** que devuelva notificaciones personales de otros usuarios: el detalle de un broadcast sólo trae métricas agregadas (`delivered`, `read`). `/notifications/me` es siempre del propio usuario.                                                                                                                                                                                                                   |
+| Destino            | `target: { type, selectors[] }`. `type` ∈ `ALL`, `TENANT`, `GROUP`, `UNIT`, `USER`. Selector: `{tenant?, group?, unit?, user?}`; `TENANT` exige `tenant`; `GROUP`, `group` (`tenant` opcional para acotar); `UNIT`, `unit` (acotable por `tenant`/`group`); `USER`, sólo `user`. `ALL` no lleva selectores. Más `permission` (intersección). El alta exige `target` o `permission` (nunca se asume `ALL`); sólo `permission` equivale a `ALL` + permiso. |
+| URLs de acción     | `link`, `actionLabel`+`actionUrl` (siempre juntos). La URL debe ser **ruta relativa** (`/ruta`, nunca `//host`) o `https:` a un host de `ACTION_URL_ALLOWED_HOSTS`. Se rechazan `javascript:`, `data:`, `//host`, `\`, espacios y controles (**400**). También rige en `POST /internal/messages`.                                                                                                                                                        |
+| Notificación (DTO) | `GET /notifications/me` agrega `actionLabel`, `actionUrl` e `imageUrl` (URL firmada de corta duración; la clave del objeto nunca sale del servicio).                                                                                                                                                                                                                                                                                                     |
+| Vigencia           | `publishAt` (el broadcast se crea y entrega recién entonces) y `expireAt` (las notificaciones dejan de mostrarse y de contar como no leídas). `expireAt` debe ser posterior a `publishAt`.                                                                                                                                                                                                                                                               |
+
+## B. Broadcasts (administración)
+
+Permisos: lectura `content:broadcasts.read`; escritura `content:broadcasts.write` **o** el histórico `content:notifications.send`. `platform:admin` satisface todo.
+
+| #   | Endpoint                                      | Permiso                     | Descripción                                                                                                                                                                                                            |
+| --- | --------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 28  | `GET /admin/broadcasts`                       | read                        | Lista. Query: `status` (`SCHEDULED`\|`SENDING`\|`SENT`\|`FAILED`), `active`, `q` (título), `deleted`, `from`, `to` (ISO), `cursor`, `limit` (1–100).                                                                   |
+| 29  | `GET /admin/broadcasts/:id`                   | read                        | Detalle; con estado `SENT` incluye `stats: {delivered, read}`.                                                                                                                                                         |
+| 30  | `POST /admin/broadcasts`                      | write                       | Alta (**201**). Sin `publishAt` (o ≤ ahora) se envía en el acto; con `publishAt` futuro queda `SCHEDULED`.                                                                                                             |
+| 31  | `PUT /admin/broadcasts/:id`                   | write                       | Edición parcial con versión. `SCHEDULED`/`FAILED`: todo (un `FAILED` vuelve a `SCHEDULED`). `SENT`: sólo `expireAt` (**409** si se tocan otros campos). `SENDING`: **409**.                                            |
+| 32  | `POST /admin/broadcasts/:id/activate`         | write                       | Reactiva (y muestra de nuevo lo ya entregado). Requiere versión.                                                                                                                                                       |
+| 33  | `POST /admin/broadcasts/:id/deactivate`       | write                       | Desactiva: un `SCHEDULED` no se envía; un `SENT` se oculta de los inbox. Requiere versión.                                                                                                                             |
+| 34  | `DELETE /admin/broadcasts/:id`                | write                       | Baja lógica (**204**).                                                                                                                                                                                                 |
+| 35  | `POST /admin/broadcasts/recipients/preview`   | write                       | Cuerpo `{target?, permission?}` → `{recipients, resolver}` sin enviar nada.                                                                                                                                            |
+| 36  | `POST /admin/broadcasts/recipients/csv?type=` | write / announcements.write | Cuerpo `text/csv`. `type` ∈ `TENANT`,`GROUP`,`UNIT`,`USER`. Devuelve `{type,total,valid,duplicates,invalidCount,invalid[],selectors[]}`. **413** si supera `BROADCAST_CSV_MAX_ROWS`; **422** sin la columna requerida. |
+| 37  | `POST /admin/images/upload-url`               | write / announcements.write | `{contentType, size}` → `{key, uploadUrl, method:'PUT', headers, expiresAt, maxBytes}`. **422** por tipo o tamaño; **503** sin storage.                                                                                |
+
+```bash
+curl -s -X POST "$CONTENT/admin/broadcasts" -H "$H_COOKIE" -H "$H_CSRF" -H 'Content-Type: application/json' -d '{
+  "title": "Mantenimiento", "body": "Hoy a las 22:00", "severity": "warning",
+  "target": { "type": "UNIT", "selectors": [{ "tenant": "t1", "unit": "a" }] },
+  "actionLabel": "Ver detalle", "actionUrl": "/estado",
+  "publishAt": "2026-12-20T15:00:00Z", "expireAt": "2026-12-21T15:00:00Z"
+}'
+```
+
+```json
+{
+  "id": "0195e000-0000-7000-8000-000000000001",
+  "status": "SCHEDULED",
+  "active": true,
+  "recipients": 0,
+  "target": { "type": "UNIT", "selectors": [{ "tenant": "t1", "unit": "a" }] },
+  "publishAt": "2026-12-20T15:00:00.000Z",
+  "createdBy": "admin-1",
+  "updatedBy": "admin-1",
+  "version": 1
+}
+```
+
+**CSV de destinatarios.** Las cabeceras se mapean con `BROADCAST_CSV_COLUMNS` (por defecto `userId`, `tenant`, `group`, `unit`); separador `,` o `;`; comillas RFC 4180; se ignoran líneas vacías y duplicados. Cada fila se valida contra el `type` elegido; el reporte lista hasta 200 filas inválidas con su número de línea y motivo (`falta user`, `valor de más de 128 caracteres`, …). Un archivo por encima del límite se rechaza completo (no se trunca en silencio).
+
+**Imágenes.** Flujo: `upload-url` → el cliente hace `PUT` a `uploadUrl` con los headers devueltos (tipo y tamaño exactos van en la firma) → `imageKey` en el alta/edición. Al guardar se verifica que el objeto exista y respete tipo y tamaño (**422** si no). Con `STORAGE_DRIVER=local` (sólo desarrollo) la URL apunta a `PUT|GET /storage/local/:name?exp&sig…` del propio servicio (firma HMAC; **403** si la firma falla o vence).
+
+## C. Anuncios al login
+
+Permisos: `content:announcements.read|write`.
+
+| #   | Endpoint                                         | Descripción                                                                                                                                                                                                                                  |
+| --- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 38  | `GET /admin/announcements`                       | Lista (`active`, `deleted`, `cursor`, `limit`).                                                                                                                                                                                              |
+| 39  | `GET /admin/announcements/:id`                   | Detalle.                                                                                                                                                                                                                                     |
+| 40  | `POST /admin/announcements`                      | Alta: `title`, `body`, `target`/`permission`, `priority` (0–100, default 0), `dailyCap` (1–`ANNOUNCEMENT_MAX_DAILY_CAP`, default `ANNOUNCEMENT_DEFAULT_DAILY_CAP`), `publishAt?`, `expireAt?`, `imageKey?`, acción.                          |
+| 41  | `PUT /admin/announcements/:id`                   | Edición con versión.                                                                                                                                                                                                                         |
+| 42  | `POST /admin/announcements/:id/activate`         | Requiere versión.                                                                                                                                                                                                                            |
+| 43  | `POST /admin/announcements/:id/deactivate`       | Requiere versión.                                                                                                                                                                                                                            |
+| 44  | `DELETE /admin/announcements/:id`                | Baja lógica.                                                                                                                                                                                                                                 |
+| 45  | `GET /notifications/me/announcements/pending`    | Sesión. Anuncios vigentes para el usuario (por destino y permiso), por `priority` descendente, que aún no llegaron a su tope del día. `{items:[{id,title,body,severity,link,actionLabel,actionUrl,imageUrl,priority,dailyCap,shownToday}]}`. |
+| 46  | `POST /notifications/me/announcements/:id/shown` | Sesión. Suma 1 al contador **del usuario y del día** (zona `ANNOUNCEMENT_TIMEZONE`) sin pasar del tope: `{shownToday, dailyCap, remaining, capped}`. **404** si el anuncio no le corresponde.                                                |
+
+## D. Catálogo de eventos y preferencias
+
+Permisos: `content:events.read|write`.
+
+| #   | Endpoint                            | Descripción                                                                                                                                                                                            |
+| --- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 47  | `GET /admin/events`                 | Catálogo completo.                                                                                                                                                                                     |
+| 48  | `GET /admin/events/:id`             | Detalle.                                                                                                                                                                                               |
+| 49  | `POST /admin/events`                | Alta: `key` (`^[a-z0-9][a-z0-9.-]{0,99}$`), `name`, `description`, `category`, `severity`, `mandatory`, `defaultChannels[]`, `templates{canal: clavePlantilla}`, `active`. **409** si la clave existe. |
+| 50  | `PUT /admin/events/:id`             | Edición con versión. Un evento de sistema obligatorio no puede dejar de serlo (**409**).                                                                                                               |
+| 51  | `DELETE /admin/events/:id`          | **409** para eventos de sistema. Se siembran `security.new-device` y `security.password-changed` (obligatorios).                                                                                       |
+| 52  | `GET /notifications/me/preferences` | Sesión. `{items:[{eventKey,name,description,category,mandatory,channels:[{channel,enabled,locked}]}]}`.                                                                                                |
+| 53  | `PUT /notifications/me/preferences` | Sesión. `{preferences:[{eventKey,channel,enabled}]}`. **422** si se desactiva un evento obligatorio, un canal que el evento no usa o un evento desconocido.                                            |
+
+La plantilla de un canal es la indicada en `templates[canal]`; si falta, la clave del evento con `.` → `-` (`security.new-device` → `security-new-device`).
+
+## E. M2M nuevos (`X-Api-Key`)
+
+| #   | Endpoint                                 | Descripción                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| --- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 54  | `POST /internal/notify-user/event`       | **`Idempotency-Key` obligatoria.** `{eventKey, userId, contact?{email,phone}, locale?, brandId?, templateData?}`. Envía por los `defaultChannels` menos los que el usuario desactivó (salvo `mandatory`). Respuesta `{eventKey,userId,channels:[{channel,status:'sent'\|'skipped'\|'failed',reason?,messageId?,replayed?}]}`. Idempotente **por canal** (`<clave>:<canal>`); **404** evento desconocido/inactivo; **409** misma clave con otro contenido. Un canal sin contacto se omite (`no_contact`); un canal que falla no aborta los demás. |
+| 55  | `POST /internal/security/device-seen`    | `{userId, fingerprint (16–512), label?, ip?, contact?, locale?}`. Guarda sólo el HMAC de la huella (pepper `DEVICE_FINGERPRINT_PEPPER`), con tope `DEVICE_MAX_PER_USER` y retención `DEVICE_RETENTION_DAYS`. Respuesta `{newDevice, alerted}`: alerta (`security.new-device`, idempotente por usuario+huella) sólo si la huella es nueva **y** el usuario ya tenía otras (salvo `DEVICE_ALERT_FIRST_LOGIN`). La IP se enmascara.                                                                                                                 |
+| 56  | `PUT /internal/users/attributes`         | `{users:[{userId, tenantId?, groupId?, unitId?}]}` (hasta 1000; `null` borra). Alimenta el adaptador `claims`. → `{updated}`.                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 57  | `POST /internal/push/topics/send`        | **`Idempotency-Key`.** `{topic, title, body, link?, data?}` a un tópico FCM; queda en el ledger (`recipient: topic:<t>`). **503** si `PUSH_PROVIDERS` no incluye `fcm`.                                                                                                                                                                                                                                                                                                                                                                          |
+| 58  | `POST /internal/push/topics/subscribe`   | `{topic, userIds[]}`: suscribe los tokens FCM de esos usuarios (lotes de 1000). **422** si no tienen tokens.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 59  | `POST /internal/push/topics/unsubscribe` | Ídem, quita.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 60  | `POST /internal/webhooks/sms-status`     | `{providerMessageId, status}` informado por el proveedor. El valor se clasifica con `SMS_HTTP_STATUS_DELIVERED/_FAILED`; un estado final (`DELIVERED`/`FAILED`) no se pisa. **404** si el id no existe.                                                                                                                                                                                                                                                                                                                                          |
+
+`GET /admin/messages[/:id]` suma `deliveryState` (`PENDING`\|`DELIVERED`\|`FAILED`) y `deliveredAt` en los SMS con seguimiento.
+
+## F. Push (sesión)
+
+| #   | Endpoint                               | Descripción                                                                                                                                                                                                                                                                      |
+| --- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 61  | `POST /push/subscriptions/unsubscribe` | `{scope:'session'\|'device'\|'all', deviceId?, target?}` → `{removed}`. `session`: las registradas por la sesión actual (se guarda sólo `sha256(sid)`); `device`: por `deviceId` o `target` (endpoint/token); `all`: todas las del usuario. Idempotente. Pensado para el logout. |
+
+`POST /push/subscriptions` acepta además `deviceId` y responde `{id, kind, replaced}`: si el mismo `target` (endpoint/token) estaba a nombre **de otro usuario**, esa suscripción se **invalida** (se borra) en la misma transacción y `replaced` indica cuántas — un dispositivo compartido nunca recibe notificaciones del usuario anterior.
+
+## G. Almacenamiento local (sólo desarrollo)
+
+| #   | Endpoint                   | Descripción                                                                                |
+| --- | -------------------------- | ------------------------------------------------------------------------------------------ |
+| 62  | `PUT /storage/local/:name` | Subida con URL firmada (`exp`, `ct`, `len`, `sig`). Exige `Content-Type` y tamaño exactos. |
+| 63  | `GET /storage/local/:name` | Lectura con URL firmada de corta duración (`exp`, `sig`).                                  |
+
+Sólo responden con `STORAGE_DRIVER=local` (prohibido en `production`); no usan sesión: la autorización es la firma.

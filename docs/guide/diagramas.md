@@ -187,3 +187,185 @@ erDiagram
 ```
 
 Las relaciones son **lógicas** (sin FK): el ledger `message` debe poder sobrevivir a una plantilla borrada, y las notificaciones a un mensaje purgado. `known_user` guarda los permisos vistos en la última sesión; es la base de los broadcasts por permiso.
+
+---
+
+## 6. Ciclo de vida de un broadcast
+
+```mermaid
+stateDiagram-v2
+    [*] --> SCHEDULED: POST /admin/broadcasts
+    SCHEDULED --> SENDING: publishAt vencido (job o alta inmediata) - reclamo atómico
+    SENDING --> SENT: notificaciones creadas (idempotente por usuario)
+    SENDING --> FAILED: resolver caído o RECIPIENT_MAX
+    SENDING --> SCHEDULED: sin avance en BROADCAST_STUCK_MINUTES
+    FAILED --> SCHEDULED: PUT (edición con If-Match)
+    SCHEDULED --> SCHEDULED: PUT / desactivar (no se envía inactivo)
+    SENT --> SENT: PUT expireAt, activar/desactivar (oculta o muestra)
+    SCHEDULED --> [*]: DELETE (baja lógica)
+    SENT --> [*]: DELETE (se oculta del inbox)
+```
+
+## 7. Segmentación: del destino a los usuarios
+
+```mermaid
+flowchart LR
+    A[target + permission] --> B{RECIPIENT_RESOLVER}
+    B -- claims --> C[(known_user<br/>tenantId, groupId, unitId)]
+    B -- http --> D[Directorio externo<br/>POST type + selectors]
+    C --> E[ids de usuario]
+    D --> E
+    P[(known_user.permissions)] -. intersección si hay permission .-> E
+    E --> F{{más de RECIPIENT_MAX?}}
+    F -- sí --> X[FAILED]
+    F -- no --> G[createBroadcastNotifications<br/>skipDuplicates por broadcast+usuario]
+    G --> H[SSE notification.created + unread-count]
+    CSV[CSV text/csv<br/>validateCsv] -. selectores .-> A
+```
+
+## 8. Publicación diferida entre réplicas
+
+```mermaid
+sequenceDiagram
+    participant R1 as Réplica 1 (cron)
+    participant R2 as Réplica 2 (cron)
+    participant DB as Postgres
+    R1->>DB: pg_try_advisory_xact_lock(7340113)
+    R2->>DB: pg_try_advisory_xact_lock(7340113)
+    DB-->>R1: true
+    DB-->>R2: false (no hace nada)
+    R1->>DB: requeue SENDING colgados
+    R1->>DB: ids SCHEDULED, activos, publishAt <= now
+    loop cada broadcast
+        R1->>DB: UPDATE status=SENDING WHERE status=SCHEDULED (reclamo)
+        R1->>DB: INSERT notification (broadcastId,userId) ON CONFLICT DO NOTHING
+        R1->>DB: message ACCEPTED + broadcast SENT
+    end
+```
+
+## 9. Imagen adjunta por URL prefirmada
+
+```mermaid
+sequenceDiagram
+    participant UI as content-web
+    participant C as content
+    participant S as Storage S3/MinIO
+    participant U as Inbox del usuario
+    UI->>C: POST /admin/images/upload-url {contentType, size}
+    C-->>UI: key + uploadUrl firmada (tipo y tamaño atados)
+    UI->>S: PUT uploadUrl (cuerpo = imagen)
+    UI->>C: POST /admin/broadcasts {imageKey}
+    C->>S: HEAD key (existe, tipo, tamaño)
+    U->>C: GET /notifications/me
+    C-->>U: imageUrl firmada (corta duración)
+    U->>S: GET imageUrl
+```
+
+## 10. Anuncios al login
+
+```mermaid
+sequenceDiagram
+    participant Sh as Shell (LoginAnnouncements)
+    participant C as content
+    participant DB as Postgres
+    Sh->>C: GET /notifications/me/announcements/pending
+    C->>DB: vigentes + atributos del usuario + vistas de hoy
+    C-->>Sh: items por prioridad (shownToday < dailyCap)
+    Sh->>Sh: muestra el popup de mayor prioridad
+    Sh->>C: POST /notifications/me/announcements/:id/shown
+    C->>DB: count+1 (WHERE count < dailyCap)
+    C-->>Sh: {shownToday, remaining, capped}
+```
+
+## 11. Evento de sistema y preferencias
+
+```mermaid
+flowchart TD
+    P[BFF productor] -->|POST /internal/notify-user/event<br/>Idempotency-Key| E{evento activo?}
+    E -- no --> N[404]
+    E -- sí --> L[para cada canal por defecto]
+    L --> M{mandatory?}
+    M -- no --> Q{preferencia desactivada?}
+    Q -- sí --> S[skipped: preference_disabled]
+    Q -- no --> K
+    M -- sí --> K{hay contacto?}
+    K -- no --> S2[skipped: no_contact]
+    K -- sí --> T[plantilla del canal -> MessageService.send<br/>clave clave:canal]
+    T --> R[sent / failed por canal]
+```
+
+## 12. Dispositivo nuevo
+
+```mermaid
+sequenceDiagram
+    participant A as BFF de login (p. ej. auth-bff)
+    participant C as content
+    participant DB as Postgres
+    A->>C: POST /internal/security/device-seen {userId, fingerprint, contact}
+    C->>C: hash = HMAC(pepper, fingerprint)
+    C->>DB: touchDevice (tope y retención)
+    alt huella nueva y el usuario ya tenía otras
+        C->>C: notifyUser(security.new-device) idempotente
+        C-->>A: {newDevice: true, alerted: true}
+    else conocida o primer dispositivo
+        C-->>A: {newDevice, alerted: false}
+    end
+```
+
+## 13. Modelo de datos agregado
+
+```mermaid
+erDiagram
+    BROADCAST {
+        uuid id PK
+        string targetType "ALL TENANT GROUP UNIT USER"
+        json selectors
+        string permission
+        timestamptz publishAt
+        timestamptz expireAt
+        enum status "SCHEDULED SENDING SENT FAILED"
+        boolean active
+        int version
+        string createdBy
+        string updatedBy
+        timestamptz deletedAt
+    }
+    ANNOUNCEMENT {
+        uuid id PK
+        int priority
+        int dailyCap
+        boolean active
+        int version
+    }
+    ANNOUNCEMENT_VIEW {
+        uuid announcementId
+        string userId
+        string day
+        int count
+    }
+    EVENT_DEFINITION {
+        string key UK
+        boolean mandatory
+        enum defaultChannels
+        json templates
+    }
+    NOTIFICATION_PREFERENCE {
+        string userId
+        string eventKey
+        enum channel
+        boolean enabled
+    }
+    KNOWN_DEVICE {
+        string userId
+        string fingerprintHash
+        timestamptz lastSeenAt
+    }
+    NOTIFICATION {
+        uuid broadcastId "único con userId"
+        boolean hidden
+        timestamptz expireAt
+    }
+    BROADCAST ||--o{ NOTIFICATION : "broadcastId (lógico)"
+    ANNOUNCEMENT ||--o{ ANNOUNCEMENT_VIEW : "announcementId (lógico)"
+    EVENT_DEFINITION ||--o{ NOTIFICATION_PREFERENCE : "eventKey (lógico)"
+```
