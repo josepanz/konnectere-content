@@ -1,6 +1,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { mkdir, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { createReadStream, createWriteStream, type ReadStream } from 'node:fs';
+import { mkdir, rename, rm, stat } from 'node:fs/promises';
+import { Transform, type Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { basename, resolve, sep } from 'node:path';
 import type { MessagingConfig } from '../config/messaging-config.js';
 import {
   CONTENT_TYPES,
@@ -48,8 +51,37 @@ export class LocalImageStorage extends ImageStorage {
     return expected.length === given.length && timingSafeEqual(expected, given);
   }
 
+  /** Ruta del objeto dentro de la raíz del storage; lanza si el nombre intenta salir de ella. */
   pathOf(name: string): string {
-    return join(this.root, name);
+    const full = resolve(this.root, basename(name));
+    if (!full.startsWith(this.root + sep)) throw new Error('ruta fuera del storage');
+    return full;
+  }
+
+  /** Guarda el cuerpo con exactamente `len` bytes (escribe a un temporal y renombra). Lanza si no coincide. */
+  async save(name: string, body: Readable, len: number): Promise<void> {
+    await mkdir(this.root, { recursive: true });
+    const target = this.pathOf(name);
+    const temp = `${target}.${process.pid}.part`;
+    let received = 0;
+    const counter = new Transform({
+      transform: (chunk: Buffer, _enc, done) => {
+        received += chunk.length;
+        done(received > len ? new Error('excede el tamaño firmado') : null, chunk);
+      },
+    });
+    try {
+      await pipeline(body, counter, createWriteStream(temp));
+      if (received !== len) throw new Error('tamaño distinto del firmado');
+      await rename(temp, target);
+    } catch (error) {
+      await rm(temp, { force: true });
+      throw error;
+    }
+  }
+
+  open(name: string): ReadStream {
+    return createReadStream(this.pathOf(name));
   }
 
   private base(): string {

@@ -1,7 +1,3 @@
-import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, rename, rm } from 'node:fs/promises';
-import { pipeline } from 'node:stream/promises';
-import { Transform } from 'node:stream';
 import {
   Controller,
   ForbiddenException,
@@ -65,22 +61,9 @@ export class LocalStorageController {
     ) {
       throw new ForbiddenException('Firma inválida o vencida');
     }
-    await mkdir(local.root, { recursive: true });
-    const target = local.pathOf(name);
-    const temp = `${target}.${process.pid}.part`;
-    let received = 0;
-    const counter = new Transform({
-      transform: (chunk: Buffer, _enc, done) => {
-        received += chunk.length;
-        done(received > len ? new Error('excede el tamaño firmado') : null, chunk);
-      },
-    });
     try {
-      await pipeline(req, counter, createWriteStream(temp));
-      if (received !== len) throw new Error('tamaño distinto del firmado');
-      await rename(temp, target);
+      await local.save(name, req, len);
     } catch {
-      await rm(temp, { force: true });
       throw new UnprocessableEntityException('El cuerpo no coincide con el tamaño firmado');
     }
   }
@@ -101,7 +84,7 @@ export class LocalStorageController {
       'Cache-Control': `private, max-age=${maxAge}`,
       'Content-Security-Policy': "default-src 'none'",
     });
-    const stream = createReadStream(local.pathOf(name));
+    const stream = local.open(name);
     stream.on('error', () => res.status(404).end());
     stream.pipe(res);
   }
