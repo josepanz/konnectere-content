@@ -1,3 +1,9 @@
+## [1.6.0](https://github.com/josepanz/konnectere-content/compare/v1.5.0...v1.6.0) (2026-12-13)
+
+### Features
+
+* **inbox:** SSE al ocultar broadcasts y pruebas reales en CI (MinIO, compat 1.4.4) ([771b5c4](https://github.com/josepanz/konnectere-content/commit/771b5c492c761d65953fbedb11b7c4237e5da016))
+
 ## [1.6.0-next.1](https://github.com/josepanz/konnectere-content/compare/v1.5.0...v1.6.0-next.1) (2026-12-13)
 
 ### Features
