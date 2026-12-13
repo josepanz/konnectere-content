@@ -1,3 +1,11 @@
+## [1.7.0-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.6.0...v1.7.0-beta.1) (2026-12-13)
+
+### Features
+
+* **audit:** auditPrisma, DataAuditModule, relay, outbox y job de anclaje opcionales ([f0b266a](https://github.com/josepanz/konnectere-content/commit/f0b266ad0f9777022589e69dd32931220c3c5035))
+* **db:** migración de auditoría de datos para plantillas, broadcasts, anuncios y eventos ([fff9d05](https://github.com/josepanz/konnectere-content/commit/fff9d05c8cd883553d8ac470b2cfc63270cec869))
+* **k8s:** variables de auditoría y egress explícito hacia admin-bff ([aa5eaaa](https://github.com/josepanz/konnectere-content/commit/aa5eaaa1567082da72d524e4d9799a395282d01f))
+
 ## [1.6.0](https://github.com/josepanz/konnectere-content/compare/v1.5.0...v1.6.0) (2026-12-13)
 
 ### Features
