@@ -1,3 +1,9 @@
+## [1.4.4-beta.2](https://github.com/josepanz/konnectere-content/compare/v1.4.4-beta.1...v1.4.4-beta.2) (2026-12-13)
+
+### Bug Fixes
+
+* **content:** config de produccion k8s y seed de plantillas robusto ([33bbbcc](https://github.com/josepanz/konnectere-content/commit/33bbbcccfcc0d1ce5d90e647fa822c61a859ab87))
+
 ## [1.4.4-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.4.3...v1.4.4-beta.1) (2026-12-13)
 
 ### Bug Fixes
