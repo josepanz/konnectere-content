@@ -2,24 +2,26 @@
 
 Servicio de contenido y notificaciones del ecosistema Konnectere: plantillas y layouts por marca, envío de mensajes por
 canal (email, SMS, push e inbox) con idempotencia y ledger, notificaciones in-app con tiempo real (SSE), suscripciones
-push y purga de retención.
+push y purga de retención. Incluye broadcasts administrables y segmentados (jerarquía, CSV, programación), anuncios al login, imágenes por URL prefirmada, catálogo de eventos con preferencias, detección de dispositivo nuevo, FCM con tópicos y estado de entrega de SMS.
 
 Base de la API: `/api/content/v1`. Puerto local: `3004`.
 
 ## Índice
 
-| Documento                                  | Contenido                                                                                                                                     |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| [endpoints.md](./endpoints.md)             | Los 27 endpoints (25 de negocio o M2M y 2 de health): sesión, permisos, `Idempotency-Key`, body y query, respuestas, errores y ejemplos curl. |
-| [configuracion.md](./configuracion.md)     | Cada variable de entorno, proveedores por canal (SMTP, SMS HTTP, webpush, FCM), cifrado de auditoría, retención y build args.                 |
-| [implementacion.md](./implementacion.md)   | Local (Docker y pnpm), migraciones (ADR 0013), despliegue con kustomize, integración de productores por M2M y alta de un endpoint.            |
-| [diagramas.md](./diagramas.md)             | Flujo de mensajes y broadcast, ciclo de vida de un mensaje, despacho con fallback, stream SSE y ER desde Prisma.                              |
-| [troubleshooting.md](./troubleshooting.md) | Errores reales de configuración, API, entrega, tiempo real, purga y plantillas, más inconsistencias detectadas.                               |
+| Documento                                  | Contenido                                                                                                                                                                                                                                      |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [endpoints.md](./endpoints.md)             | Los 63 endpoints (27 base + 36 de mensajería avanzada): sesión, permisos, `Idempotency-Key`, `If-Match`, body y query, respuestas, errores y ejemplos curl.                                                                                    |
+| [configuracion.md](./configuracion.md)     | Cada variable de entorno, proveedores por canal (SMTP, SMS HTTP, webpush, FCM), cifrado de auditoría, retención, build args y la sección 15 de mensajería avanzada (segmentación, programación, anuncios, imágenes, dispositivos, estado SMS). |
+| [implementacion.md](./implementacion.md)   | Local (Docker y pnpm), migraciones (ADR 0013), despliegue con kustomize, integración de productores por M2M, alta de un endpoint y decisiones de diseño de la mensajería avanzada (§7).                                                        |
+| [diagramas.md](./diagramas.md)             | Flujo de mensajes y broadcast, ciclo de vida de un mensaje, despacho con fallback, stream SSE, ER desde Prisma y los diagramas 6-13 (broadcast, segmentación, scheduler, imágenes, anuncios, eventos, dispositivo nuevo).                      |
+| [troubleshooting.md](./troubleshooting.md) | Errores reales de configuración, API, entrega, tiempo real, purga y plantillas, más inconsistencias detectadas.                                                                                                                                |
 
 ## Lectura rápida
 
 - Productores: `POST /internal/messages` con `X-Api-Key` e `Idempotency-Key`. Repetir la misma clave es seguro.
 - Usuarios: `GET /notifications/me`, contador y stream SSE en `GET /notifications/me/stream`.
+- Backoffice: `POST /admin/broadcasts` (destino jerárquico, `publishAt`/`expireAt`, imagen), anuncios al login y catálogo de eventos; interfaz en `konnectere-content-web`.
+- Otros BFFs: `POST /internal/notify-user/event` (eventos del catálogo), `POST /internal/security/device-seen` y `PUT /internal/users/attributes`.
 - **Antes de producción**: los canales por defecto son `log`, que marca los mensajes como `ACCEPTED` sin enviar nada. Ver [troubleshooting.md](./troubleshooting.md).
 
 ## Fuentes

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
@@ -6,6 +7,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ChannelRegistry, deliverPush, deliverWithFallback } from '../channels/registry.js';
+import { isSafeActionUrl } from '../common/url.js';
 import { ContentCipher, canonicalJson, maskRecipient, sha256Hex } from '../common/crypto.js';
 import { APP_CONFIG, type AppConfig } from '../config/app-config.js';
 import { NotificationService } from '../notifications/notification.service.js';
@@ -20,6 +22,9 @@ import {
 } from '../repository/content.repository.js';
 import { TemplateService, type RenderedContent } from '../templates/template.service.js';
 import type { MessageResult, SendMessageRequest } from './message.dto.js';
+import { isSimulated, toResult, toSummary } from './message.mappers.js';
+
+export { isSimulated, toResult };
 
 export interface CallerContext {
   /** Identidad autenticada (id de la API key) o `admin:<userId>` para envíos manuales. */
@@ -36,11 +41,9 @@ interface Outcome {
   error: string | null;
   /** Destinatarios resueltos al entregar (push/inbox). */
   recipients?: number;
+  /** Id del mensaje en el proveedor (SMS), para consultar el estado de entrega. */
+  providerMessageId?: string;
 }
-
-/** `true` si el mensaje pasó por el proveedor `log`: quedó registrado pero NO salió a ningún destinatario. */
-export const isSimulated = (provider: string | null): boolean =>
-  provider !== null && provider.split(',').includes('log');
 
 export interface SendOutcome {
   result: MessageResult;
@@ -48,19 +51,6 @@ export interface SendOutcome {
   /** Destinatarios resueltos en ESTA entrega; ausente si no se entregó (replay de un resultado ya guardado). */
   recipients?: number;
 }
-
-export const toResult = (record: MessageRecord, replayed: boolean): MessageResult => ({
-  id: record.id,
-  channel: record.channel,
-  status: record.status,
-  provider: record.provider,
-  simulated: isSimulated(record.provider),
-  idempotencyKey: record.idempotencyKey,
-  error: record.error,
-  replayed,
-  createdAt: record.createdAt.toISOString(),
-  updatedAt: record.updatedAt.toISOString(),
-});
 
 @Injectable()
 export class MessageService {
@@ -92,6 +82,7 @@ export class MessageService {
     const existing = await this.repo.findMessageByKey(caller.callerId, idempotencyKey);
     if (existing) return this.replay(existing, contentHash, request);
 
+    this.assertAction(request);
     const policy: ContentPolicy = request.contentPolicy ?? 'NONE';
     if (policy === 'AUDIT' && !this.cipher.enabled) {
       throw new UnprocessableEntityException(
@@ -114,6 +105,21 @@ export class MessageService {
     if (!created) return this.replay(record, contentHash, request);
     const dispatched = await this.dispatch(record, request, content);
     return { result: toResult(dispatched.record, false), created: true, ...dispatched.extra };
+  }
+
+  /** `actionUrl` sólo puede ser una ruta relativa o https a un host permitido; etiqueta y URL van juntas. */
+  private assertAction(request: SendMessageRequest): void {
+    if (!!request.actionLabel !== !!request.actionUrl) {
+      throw new BadRequestException('actionLabel y actionUrl deben indicarse juntos');
+    }
+    if (
+      request.actionUrl &&
+      !isSafeActionUrl(request.actionUrl, this.config.messaging.actionUrlAllowedHosts)
+    ) {
+      throw new BadRequestException(
+        'actionUrl no permitida: usar una ruta relativa (/ruta) o https a un host permitido',
+      );
+    }
   }
 
   private async replay(
@@ -188,9 +194,12 @@ export class MessageService {
       record.contentPolicy === 'AUDIT' && this.cipher.enabled && !record.contentEnc
         ? this.cipher.seal(JSON.stringify({ to: request.to, userIds: request.userIds, ...content }))
         : undefined;
-    const { recipients, ...stored } = outcome;
+    const { recipients, providerMessageId, ...stored } = outcome;
     const updated = await this.repo.updateMessage(record.id, {
       ...stored,
+      ...(providerMessageId && stored.provider !== 'log'
+        ? { providerMessageId, deliveryState: 'PENDING' as const }
+        : {}),
       ...(audit
         ? {
             contentEnc: audit.payload,
@@ -227,7 +236,10 @@ export class MessageService {
         const { result, provider } = await deliverWithFallback(this.registry.sms, (p) =>
           p.send({ to, text: content.text }),
         );
-        return this.fromResult(result, provider);
+        return {
+          ...this.fromResult(result, provider),
+          ...(result.providerMessageId ? { providerMessageId: result.providerMessageId } : {}),
+        };
       }
       case 'push':
         return this.deliverPush(request, content);
@@ -326,6 +338,8 @@ export class MessageService {
       category: request.category ?? 'general',
       severity: (request.severity ?? 'info') as SeverityKey,
       link: request.link ?? null,
+      actionLabel: request.actionLabel ?? null,
+      actionUrl: request.actionUrl ?? null,
       data: request.data ?? null,
       messageId: record.id,
     });
@@ -364,24 +378,7 @@ export class MessageService {
   }
 
   summary(record: MessageRecord) {
-    return {
-      id: record.id,
-      channel: record.channel,
-      provider: record.provider,
-      simulated: isSimulated(record.provider),
-      status: record.status,
-      sourceService: record.sourceService,
-      userReference: record.userReference,
-      requestId: record.requestId,
-      recipient: record.recipient,
-      templateKey: record.templateKey,
-      contentPolicy: record.contentPolicy,
-      hasContent: record.contentEnc !== null,
-      contentExpiresAt: record.contentExpiresAt?.toISOString() ?? null,
-      error: record.error,
-      createdAt: record.createdAt.toISOString(),
-      updatedAt: record.updatedAt.toISOString(),
-    };
+    return toSummary(record);
   }
 
   async detail(id: string, includeContent: boolean) {

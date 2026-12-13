@@ -2,7 +2,15 @@ import { Logger } from '@nestjs/common';
 import * as webpush from 'web-push';
 import { readFileSync } from 'node:fs';
 import { type AppConfig, ConfigError } from '../config/app-config.js';
-import type { PushPayload, PushProvider, PushTarget, PushTargetOutcome } from './types.js';
+import {
+  errorReason,
+  type PushPayload,
+  type PushProvider,
+  type PushTarget,
+  type PushTargetOutcome,
+  type PushTopics,
+  type TopicMembershipResult,
+} from './types.js';
 
 type VapidConfig = AppConfig['push']['vapid'];
 
@@ -63,11 +71,20 @@ export class WebPushProvider implements PushProvider {
 
 /** Cliente de mensajería mínimo (subconjunto de firebase-admin). */
 export interface FcmMessaging {
-  send(message: {
-    token: string;
-    notification: { title: string; body: string };
-    data?: Record<string, string>;
-  }): Promise<string>;
+  send(
+    message: ({ token: string } | { topic: string }) & {
+      notification: { title: string; body: string };
+      data?: Record<string, string>;
+    },
+  ): Promise<string>;
+  subscribeToTopic(
+    tokens: string[],
+    topic: string,
+  ): Promise<{ successCount: number; failureCount: number }>;
+  unsubscribeFromTopic(
+    tokens: string[],
+    topic: string,
+  ): Promise<{ successCount: number; failureCount: number }>;
 }
 
 const FCM_GONE = new Set([
@@ -112,6 +129,54 @@ export class FcmPushProvider implements PushProvider {
     return kind === 'fcm';
   }
 
+  /** Tópicos FCM: envío a un tópico y alta/baja de tokens. Cada operación inicializa el cliente recién al usarse. */
+  readonly topics: PushTopics = {
+    sendToTopic: async (topic, payload) => {
+      try {
+        const messaging = await this.client();
+        await messaging.send({
+          topic,
+          notification: { title: payload.title, body: payload.body },
+          ...this.dataOf(payload),
+        });
+        return { outcome: 'accepted' };
+      } catch (error) {
+        const code = (error as { code?: unknown }).code;
+        return {
+          outcome: code === 'messaging/invalid-argument' ? 'rejected' : 'unavailable',
+          reason: errorReason(error),
+        };
+      }
+    },
+    subscribe: async (topic, tokens) => this.membership('subscribeToTopic', topic, tokens),
+    unsubscribe: async (topic, tokens) => this.membership('unsubscribeFromTopic', topic, tokens),
+  };
+
+  private async membership(
+    method: 'subscribeToTopic' | 'unsubscribeFromTopic',
+    topic: string,
+    tokens: readonly string[],
+  ): Promise<TopicMembershipResult> {
+    const messaging = await this.client();
+    let success = 0;
+    let failure = 0;
+    // FCM admite hasta 1000 tokens por llamada.
+    for (let i = 0; i < tokens.length; i += 1000) {
+      const result = await messaging[method](tokens.slice(i, i + 1000), topic);
+      success += result.successCount;
+      failure += result.failureCount;
+    }
+    return { success, failure };
+  }
+
+  private dataOf(payload: PushPayload): { data?: Record<string, string> } {
+    const data: Record<string, string> = {
+      ...(payload.link ? { link: payload.link } : {}),
+      ...Object.fromEntries(Object.entries(payload.data ?? {}).map(([k, v]) => [k, String(v)])),
+    };
+    return Object.keys(data).length > 0 ? { data } : {};
+  }
+
   private async client(): Promise<FcmMessaging> {
     if (this.messaging) return this.messaging;
     const raw =
@@ -138,17 +203,13 @@ export class FcmPushProvider implements PushProvider {
     } catch {
       return Object.fromEntries(targets.map((t) => [t.id, 'unavailable' as const]));
     }
-    const data: Record<string, string> = {
-      ...(payload.link ? { link: payload.link } : {}),
-      ...Object.fromEntries(Object.entries(payload.data ?? {}).map(([k, v]) => [k, String(v)])),
-    };
     const entries = await Promise.all(
       targets.map(async (target): Promise<[string, PushTargetOutcome]> => {
         try {
           await messaging.send({
             token: target.target,
             notification: { title: payload.title, body: payload.body },
-            ...(Object.keys(data).length > 0 ? { data } : {}),
+            ...this.dataOf(payload),
           });
           return [target.id, 'accepted'];
         } catch (error) {

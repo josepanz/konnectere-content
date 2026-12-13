@@ -4,6 +4,7 @@ import type { RedisLike, StoredSession } from '@konnectere/bff-kit';
 import { AppModule, type AppModuleOptions } from '../../src/app.module.js';
 import { configureApp } from '../../src/bootstrap.js';
 import { LocalPubSub } from '../../src/notifications/stream.hub.js';
+import { MemoryMessagingRepository } from './memory.messaging.js';
 import { MemoryContentRepository } from './memory.repository.js';
 import { testEnv } from './env.js';
 
@@ -46,6 +47,7 @@ export const cookie = (sid: string) => `knx_sid=${sid}; knx_csrf=${CSRF}`;
 export interface TestApp {
   app: NestExpressApplication;
   repo: MemoryContentRepository;
+  messaging: MemoryMessagingRepository;
 }
 
 export async function createTestApp(
@@ -56,6 +58,9 @@ export async function createTestApp(
 ): Promise<TestApp> {
   const repo =
     (options.repository as MemoryContentRepository | undefined) ?? new MemoryContentRepository();
+  const messaging =
+    (options.messagingRepository as MemoryMessagingRepository | undefined) ??
+    new MemoryMessagingRepository();
   const sessions = options.sessions ?? [
     session(SID, 'user-1', []),
     session(SID_ADMIN, 'admin-1', [
@@ -64,6 +69,12 @@ export async function createTestApp(
       'content:messages.read',
       'content:messages.read-content',
       'content:notifications.send',
+      'content:broadcasts.read',
+      'content:broadcasts.write',
+      'content:announcements.read',
+      'content:announcements.write',
+      'content:events.read',
+      'content:events.write',
     ]),
     session(SID_VIEWER, 'viewer-1', ['content:messages.read']),
   ];
@@ -73,6 +84,8 @@ export async function createTestApp(
         env: testEnv(options.extraEnv),
         redis: fakeRedis(sessions),
         repository: repo,
+        messagingRepository: messaging,
+        ...(options.imageStorage ? { imageStorage: options.imageStorage } : {}),
         ...(options.catalog ? { catalog: options.catalog } : {}),
         // Sin Redis real en tests: SSE local salvo que el test pida otro transporte.
         pubsub: options.pubsub ?? new LocalPubSub(),
@@ -82,5 +95,5 @@ export async function createTestApp(
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   configureApp(app, 'test');
   await app.init();
-  return { app, repo };
+  return { app, repo, messaging };
 }

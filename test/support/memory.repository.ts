@@ -13,7 +13,11 @@ import {
   type NewPushSubscription,
   type NotificationQuery,
   type NotificationRecord,
+  type PushSubscriptionFilter,
   type PushSubscriptionRecord,
+  type UserAttributes,
+  type UserContext,
+  type UserSelector,
   type TemplateInput,
   type TemplatePatch,
   type TemplateRecord,
@@ -37,6 +41,7 @@ export class MemoryContentRepository extends ContentRepository {
   notifications: NotificationRecord[] = [];
   pushSubs: PushSubscriptionRecord[] = [];
   users = new Map<string, string[]>();
+  attributes = new Map<string, UserAttributes>();
   lockHeld = false;
   failPing = false;
   private tick = 0;
@@ -156,6 +161,10 @@ export class MemoryContentRepository extends ContentRepository {
       contentKeyId: null,
       contentExpiresAt: null,
       error: null,
+      providerMessageId: null,
+      deliveryState: null,
+      deliveryCheckedAt: null,
+      deliveredAt: null,
       createdAt: this.now(),
       updatedAt: this.now(),
     };
@@ -197,7 +206,13 @@ export class MemoryContentRepository extends ContentRepository {
 
   createNotifications(items: readonly NewNotification[]) {
     const records = items.map((i): NotificationRecord => ({
+      broadcastId: null,
+      actionLabel: null,
+      actionUrl: null,
+      imageKey: null,
+      expireAt: null,
       ...i,
+      hidden: false,
       id: randomUUID(),
       readAt: null,
       createdAt: this.now(),
@@ -205,16 +220,43 @@ export class MemoryContentRepository extends ContentRepository {
     this.notifications.push(...records);
     return Promise.resolve(records);
   }
-  listNotifications(q: NotificationQuery) {
-    const rows = this.notifications.filter(
-      (n) => n.userId === q.userId && (!q.unreadOnly || !n.readAt),
+  async createBroadcastNotifications(items: readonly NewNotification[]) {
+    const fresh = items.filter(
+      (i) =>
+        !this.notifications.some((n) => n.broadcastId === i.broadcastId && n.userId === i.userId),
     );
+    return this.createNotifications(fresh);
+  }
+  private visible(userId: string, now = new Date()) {
+    return this.notifications.filter(
+      (n) => n.userId === userId && !n.hidden && (!n.expireAt || n.expireAt > now),
+    );
+  }
+  listNotifications(q: NotificationQuery) {
+    const rows = this.visible(q.userId, q.now).filter((n) => !q.unreadOnly || !n.readAt);
     return Promise.resolve(after(rows, q.cursor).slice(0, q.limit));
   }
-  countUnread(userId: string) {
-    return Promise.resolve(
-      this.notifications.filter((n) => n.userId === userId && !n.readAt).length,
-    );
+  countUnread(userId: string, now?: Date) {
+    return Promise.resolve(this.visible(userId, now).filter((n) => !n.readAt).length);
+  }
+  setBroadcastHidden(broadcastId: string, hidden: boolean) {
+    const rows = this.notifications.filter((n) => n.broadcastId === broadcastId);
+    for (const n of rows) n.hidden = hidden;
+    return Promise.resolve(rows.length);
+  }
+  setBroadcastExpiry(broadcastId: string, expireAt: Date | null) {
+    const rows = this.notifications.filter((n) => n.broadcastId === broadcastId);
+    for (const n of rows) n.expireAt = expireAt;
+    return Promise.resolve(rows.length);
+  }
+  deleteBroadcastNotifications(broadcastId: string) {
+    const count = this.notifications.length;
+    this.notifications = this.notifications.filter((n) => n.broadcastId !== broadcastId);
+    return Promise.resolve(count - this.notifications.length);
+  }
+  broadcastStats(broadcastId: string) {
+    const rows = this.notifications.filter((n) => n.broadcastId === broadcastId);
+    return Promise.resolve({ delivered: rows.length, read: rows.filter((n) => n.readAt).length });
   }
   markRead(userId: string, id: string, at: Date) {
     const found = this.notifications.find((n) => n.id === id && n.userId === userId);
@@ -238,16 +280,42 @@ export class MemoryContentRepository extends ContentRepository {
   }
 
   addPushSubscription(input: NewPushSubscription) {
+    const before = this.pushSubs.length;
+    this.pushSubs = this.pushSubs.filter(
+      (s) => !(s.target === input.target && s.userId !== input.userId),
+    );
+    const invalidated = before - this.pushSubs.length;
     const existing = this.pushSubs.find(
       (s) => s.userId === input.userId && s.target === input.target,
     );
     if (existing) {
-      Object.assign(existing, input);
-      return Promise.resolve(existing);
+      Object.assign(existing, { sessionHash: null, deviceId: null, ...input });
+      return Promise.resolve({ record: existing, invalidated });
     }
-    const record: PushSubscriptionRecord = { ...input, id: randomUUID(), createdAt: this.now() };
+    const record: PushSubscriptionRecord = {
+      sessionHash: null,
+      deviceId: null,
+      ...input,
+      id: randomUUID(),
+      createdAt: this.now(),
+    };
     this.pushSubs.push(record);
-    return Promise.resolve(record);
+    return Promise.resolve({ record, invalidated });
+  }
+  removePushSubscriptionsWhere(userId: string, f: PushSubscriptionFilter) {
+    const hit = (s: PushSubscriptionRecord) =>
+      s.userId === userId &&
+      ((f.sessionHash !== undefined && s.sessionHash === f.sessionHash) ||
+        (f.deviceId !== undefined && s.deviceId === f.deviceId) ||
+        (f.target !== undefined && s.target === f.target));
+    const before = this.pushSubs.length;
+    this.pushSubs = this.pushSubs.filter((s) => !hit(s));
+    return Promise.resolve(before - this.pushSubs.length);
+  }
+  removeAllPushSubscriptions(userId: string) {
+    const before = this.pushSubs.length;
+    this.pushSubs = this.pushSubs.filter((s) => s.userId !== userId);
+    return Promise.resolve(before - this.pushSubs.length);
   }
   removePushSubscription(userId: string, id: string) {
     const before = this.pushSubs.length;
@@ -271,6 +339,61 @@ export class MemoryContentRepository extends ContentRepository {
       [...this.users.entries()]
         .filter(([, perms]) => perms.includes(permission) || perms.includes('platform:admin'))
         .map(([id]) => id),
+    );
+  }
+
+  setUserAttributes(items: readonly ({ userId: string } & UserAttributes)[]) {
+    for (const { userId, ...attrs } of items) {
+      if (!this.users.has(userId)) this.users.set(userId, []);
+      this.attributes.set(userId, { ...this.attributes.get(userId), ...attrs });
+    }
+    return Promise.resolve(items.length);
+  }
+  getUserContext(userId: string): Promise<UserContext | null> {
+    const permissions = this.users.get(userId);
+    if (!permissions) return Promise.resolve(null);
+    const a = this.attributes.get(userId) ?? {};
+    return Promise.resolve({
+      userId,
+      permissions,
+      tenantId: a.tenantId ?? null,
+      groupId: a.groupId ?? null,
+      unitId: a.unitId ?? null,
+    });
+  }
+  findUserIdsBySelectors(selectors: readonly UserSelector[] | null, limit: number) {
+    const ids = [...this.users.keys()].sort();
+    if (selectors === null) return Promise.resolve(ids.slice(0, limit));
+    const match = (id: string, s: UserSelector) => {
+      const a = this.attributes.get(id) ?? {};
+      if (s.user) return id === s.user;
+      return (
+        (!s.tenant || a.tenantId === s.tenant) &&
+        (!s.group || a.groupId === s.group) &&
+        (!s.unit || a.unitId === s.unit)
+      );
+    };
+    return Promise.resolve(ids.filter((id) => selectors.some((s) => match(id, s))).slice(0, limit));
+  }
+
+  listSmsAwaitingStatus(f: { since: Date; checkedBefore: Date; limit: number }) {
+    return Promise.resolve(
+      this.messages
+        .filter(
+          (m) =>
+            m.channel === 'sms' &&
+            m.status === 'ACCEPTED' &&
+            m.deliveryState === 'PENDING' &&
+            m.providerMessageId !== null &&
+            m.createdAt >= f.since &&
+            (!m.deliveryCheckedAt || m.deliveryCheckedAt < f.checkedBefore),
+        )
+        .slice(0, f.limit),
+    );
+  }
+  findMessageByProviderId(providerMessageId: string) {
+    return Promise.resolve(
+      this.messages.find((m) => m.providerMessageId === providerMessageId) ?? null,
     );
   }
 

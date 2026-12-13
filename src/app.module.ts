@@ -16,6 +16,26 @@ import {
 } from '@konnectere/bff-kit';
 import { LoggerModule } from 'nestjs-pino';
 import {
+  AdminAnnouncementsController,
+  MeAnnouncementsController,
+} from './announcements/announcement.controllers.js';
+import { AnnouncementService } from './announcements/announcement.service.js';
+import { AdminBroadcastsController } from './broadcasts/broadcast.controller.js';
+import { BroadcastService } from './broadcasts/broadcast.service.js';
+import { DeviceService } from './devices/device.service.js';
+import { AdminEventsController, MePreferencesController } from './events/event.controllers.js';
+import { EventService } from './events/event.service.js';
+import { PreferencesService } from './events/preferences.service.js';
+import { JobsService } from './jobs/jobs.service.js';
+import { SmsStatusService } from './jobs/sms-status.service.js';
+import { InternalMessagingController } from './messages/internal-messaging.controller.js';
+import { MessagingRepository } from './repository/messaging.repository.js';
+import type { ImageStorage } from './storage/image-storage.js';
+import { PushTopicService } from './push/topic.service.js';
+import { messagingProviders } from './app.providers.js';
+import { ImageService } from './storage/image.service.js';
+import { LocalStorageController } from './storage/local-storage.controller.js';
+import {
   AdminLayoutsController,
   AdminMessagesController,
   AdminTemplatesController,
@@ -50,6 +70,10 @@ export interface AppModuleOptions {
   redis?: RedisLike;
   /** Repositorio alternativo (tests); por defecto Prisma. */
   repository?: ContentRepository;
+  /** Repositorio de broadcasts/anuncios/eventos alternativo (tests); por defecto Prisma sobre el mismo cliente. */
+  messagingRepository?: MessagingRepository;
+  /** Storage de imágenes alternativo (tests). */
+  imageStorage?: ImageStorage;
   /** Catálogo de providers alternativo (tests). */
   catalog?: ProviderCatalog;
   /** Pub/sub alternativo (tests); por defecto Redis si hay `REDIS_URL`, si no local. */
@@ -79,6 +103,13 @@ export class AppModule implements NestModule {
         AdminLayoutsController,
         AdminMessagesController,
         HealthController,
+        AdminBroadcastsController,
+        AdminAnnouncementsController,
+        MeAnnouncementsController,
+        AdminEventsController,
+        MePreferencesController,
+        InternalMessagingController,
+        LocalStorageController,
       ],
       providers: [
         { provide: APP_CONFIG, useValue: config },
@@ -98,6 +129,7 @@ export class AppModule implements NestModule {
             options.pubsub ??
             (config.redisUrl ? RedisPubSub.fromUrl(config.redisUrl) : new LocalPubSub()),
         },
+        ...messagingProviders(options, config),
         ChannelRegistry,
         StreamHub,
         NotificationService,
@@ -105,6 +137,15 @@ export class AppModule implements NestModule {
         TemplateService,
         MessageService,
         PurgeService,
+        ImageService,
+        BroadcastService,
+        AnnouncementService,
+        EventService,
+        PreferencesService,
+        DeviceService,
+        PushTopicService,
+        SmsStatusService,
+        JobsService,
       ],
     };
   }

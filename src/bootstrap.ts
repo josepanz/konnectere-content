@@ -17,7 +17,9 @@ export function configureApp(app: NestExpressApplication, version: string): void
   app.use(helmet());
   app.use(serviceVersionMiddleware(version));
   // El body de un email HTML puede ser grande; el resto de la API usa cuerpos chicos.
-  app.useBodyParser('json', { limit: '512kb' });
+  // Un broadcast puede llevar hasta BROADCAST_CSV_MAX_ROWS selectores; el CSV de destinatarios llega como text/csv.
+  app.useBodyParser('json', { limit: '1mb' });
+  app.useBodyParser('text', { type: 'text/csv', limit: '1mb' });
   app.setGlobalPrefix(GLOBAL_PREFIX);
   // CORS cerrado a propósito: el shell se sirve del mismo origen vía ingress (en dev, proxy de Vite).
   app.enableShutdownHooks();

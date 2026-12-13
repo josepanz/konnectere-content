@@ -8,7 +8,7 @@ const DAY = 86_400_000;
 async function setup(extraEnv: Record<string, string> = {}) {
   const s = buildServices(extraEnv);
   const scheduler = new SchedulerRegistry();
-  const purge = new PurgeService(s.repo, scheduler, s.cfg);
+  const purge = new PurgeService(s.repo, s.messaging, scheduler, s.cfg);
   const base = {
     channel: 'email' as const,
     callerId: 'crm',
@@ -53,7 +53,7 @@ describe('PurgeService', () => {
     await s.repo.markRead('u', oldRead?.id as string, new Date(Date.now() - 40 * DAY));
     await s.repo.markRead('u', recentRead?.id as string, new Date(Date.now() - 5 * DAY));
     const report = await purge.run();
-    expect(report).toEqual({ ran: true, expiredContent: 1, readNotifications: 1 });
+    expect(report).toEqual({ ran: true, expiredContent: 1, readNotifications: 1, devices: 0 });
     expect(s.repo.messages).toHaveLength(2);
     expect(s.repo.messages.find((m) => m.idempotencyKey === 'k-expired')?.contentEnc).toBeNull();
     expect(s.repo.messages.find((m) => m.idempotencyKey === 'k-fresh')?.contentEnc).toBe('y');
@@ -64,7 +64,12 @@ describe('PurgeService', () => {
   it('no corre si otra réplica tiene el advisory lock', async () => {
     const { s, purge, expired } = await setup();
     s.repo.lockHeld = true;
-    expect(await purge.run()).toEqual({ ran: false, expiredContent: 0, readNotifications: 0 });
+    expect(await purge.run()).toEqual({
+      ran: false,
+      expiredContent: 0,
+      readNotifications: 0,
+      devices: 0,
+    });
     expect(s.repo.messages.find((m) => m.id === expired.id)?.contentEnc).toBe('x');
     expect(PURGE_LOCK_ID).toBeGreaterThan(0);
   });
