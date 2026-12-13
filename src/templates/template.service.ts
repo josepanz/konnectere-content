@@ -73,20 +73,39 @@ export class TemplateService implements OnApplicationBootstrap {
     }
   }
 
-  /** Inserta layout y plantillas por defecto que falten (idempotente; no pisa ediciones). */
+  /**
+   * Inserta layout y plantillas por defecto que falten (idempotente; no pisa ediciones). Una plantilla ya existente en
+   * cualquier versión (aunque esté desactivada) cuenta como presente. Tolera la carrera entre réplicas que arrancan a la
+   * vez: si otra insertó la misma fila, el insert duplicado se ignora y se sigue con el resto.
+   */
   async seed(): Promise<number> {
     let created = 0;
     if (!(await this.repo.findLayoutByBrand(this.config.defaultBrandId))) {
-      await this.repo.createLayout({ ...DEFAULT_LAYOUT, brandId: this.config.defaultBrandId });
-      created += 1;
+      const layout = { ...DEFAULT_LAYOUT, brandId: this.config.defaultBrandId };
+      if (await this.seedOnce('layout', () => this.repo.createLayout(layout))) created += 1;
     }
     for (const template of SEED_TEMPLATES) {
-      if (!(await this.repo.findActiveTemplate(template.key, template.channel, template.locale))) {
-        await this.repo.createTemplate(template);
-        created += 1;
-      }
+      const existing = await this.repo.listTemplates({
+        key: template.key,
+        channel: template.channel,
+      });
+      if (existing.some((t) => t.locale === template.locale)) continue;
+      const label = `${template.key}/${template.channel}/${template.locale}`;
+      if (await this.seedOnce(label, () => this.repo.createTemplate(template))) created += 1;
     }
     return created;
+  }
+
+  /** Un insert del seed que falla (carrera con otra réplica: ya existe) se registra y no corta el resto. */
+  private async seedOnce(label: string, insert: () => Promise<unknown>): Promise<boolean> {
+    try {
+      return Boolean(await insert());
+    } catch (error) {
+      this.logger.warn(
+        `Seed de ${label} omitido: ${error instanceof Error ? error.message : error}`,
+      );
+      return false;
+    }
   }
 
   /** Busca la versión activa en `locale`, luego en el locale por defecto. */
