@@ -51,6 +51,8 @@ model Layout {
   primaryColor    String   @default("#2563eb")
   backgroundColor String   @default("#f4f4f5")
   textColor       String   @default("#18181b")
+  /// Concurrencia optimista (If-Match): se incrementa en cada actualización.
+  version         Int      @default(1)
   createdAt       DateTime @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime @updatedAt @db.Timestamptz(3)
 

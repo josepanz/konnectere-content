@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildServices, fakePush } from '../../test/support/services.js';
 import { ENC_KEY } from '../../test/support/env.js';
 import { sendMessageSchema, type SendMessageRequest } from './message.dto.js';
+import { canonicalJson, sha256Hex } from '../common/crypto.js';
 import type { CallerContext } from './message.service.js';
 
 const caller: CallerContext = { callerId: 'crm', sourceService: 'crm', requestId: 'req-12345678' };
@@ -209,6 +210,43 @@ describe('MessageService: providers con fallback', () => {
     s.emailA.result = { outcome: 'rejected', reason: 'inválido' };
     await s.messages.send(welcome(), 'idem-2001-aaaa', caller);
     expect(s.emailB.sent).toHaveLength(0);
+  });
+  it('PENDING viejo (caída entre INSERT y UPDATE) se reintenta en el replay; uno reciente no', async () => {
+    const s = await seeded({ MESSAGE_PENDING_RETRY_SECONDS: '60' });
+    const req = welcome();
+    const orphan = async (key: string, ageMs: number) => {
+      const { record } = await s.repo.createMessage({
+        channel: 'email',
+        callerId: caller.callerId,
+        idempotencyKey: key,
+        sourceService: 'crm',
+        userReference: null,
+        requestId: null,
+        recipient: 'a***@example.test',
+        templateKey: 'welcome',
+        contentHash: sha256Hex(canonicalJson(req)),
+        contentPolicy: 'NONE',
+      });
+      record.updatedAt = new Date(Date.now() - ageMs);
+      return record;
+    };
+    const fresh = await orphan('idem-pend-0001', 5_000);
+    const fresco = await s.messages.send(req, 'idem-pend-0001', caller);
+    expect(fresco.result).toMatchObject({ status: 'PENDING', id: fresh.id });
+    expect(s.emailA.sent).toHaveLength(0);
+
+    const old = await orphan('idem-pend-0002', 120_000);
+    const retried = await s.messages.send(req, 'idem-pend-0002', caller);
+    expect(retried.result).toMatchObject({ status: 'ACCEPTED', id: old.id, replayed: true });
+    expect(s.emailA.sent).toHaveLength(1);
+  });
+  it('simulated: true cuando lo atendió el proveedor log', async () => {
+    const s = await seeded();
+    const logged = await s.messages.send(welcome(), 'idem-log0-aaaa', caller);
+    expect(logged.result.simulated).toBe(false); // el fake se llama "primary"
+    s.repo.messages[0]!.provider = 'log';
+    const again = await s.messages.send(welcome(), 'idem-log0-aaaa', caller);
+    expect(again.result.simulated).toBe(true);
   });
   it('sms directo y sin providers configurados => UNAVAILABLE', async () => {
     const s = await seeded();

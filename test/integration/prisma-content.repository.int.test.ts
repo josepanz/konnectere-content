@@ -11,7 +11,7 @@ describe.skipIf(!url)('PrismaContentRepository (Postgres real)', () => {
 
   it('ping, layouts y plantillas versionadas', async () => {
     await repo.ping();
-    const layout = await repo.upsertLayout({
+    const layout = await repo.createLayout({
       brandId: run,
       name: 'IT',
       headerHtml: '',
@@ -20,9 +20,16 @@ describe.skipIf(!url)('PrismaContentRepository (Postgres real)', () => {
       backgroundColor: '#ffffff',
       textColor: '#000000',
     });
-    expect((await repo.upsertLayout({ ...layout, name: 'IT2' })).id).toBe(layout.id);
+    if (!layout) throw new Error('layout no creado');
+    expect(layout.version).toBe(1);
+    expect(await repo.createLayout({ ...layout, name: 'dup' })).toBeNull();
+    expect(await repo.updateLayout(layout.id, { name: 'IT2' }, 7)).toBe('conflict');
+    const bumped = await repo.updateLayout(layout.id, { name: 'IT2' }, 1);
+    expect(bumped).toMatchObject({ name: 'IT2', version: 2 });
+    expect(await repo.updateLayout('00000000-0000-7000-8000-000000000000', {}, 1)).toBeNull();
     expect((await repo.findLayoutByBrand(run))?.name).toBe('IT2');
-    expect((await repo.updateLayout(layout.id, { footerHtml: 'x' }))?.footerHtml).toBe('x');
+    const edited = await repo.updateLayout(layout.id, { footerHtml: 'x' });
+    expect(edited).toMatchObject({ footerHtml: 'x', version: 3 });
     const v1 = await repo.createTemplate({
       key: run,
       channel: 'email',

@@ -77,7 +77,7 @@ export class TemplateService implements OnApplicationBootstrap {
   async seed(): Promise<number> {
     let created = 0;
     if (!(await this.repo.findLayoutByBrand(this.config.defaultBrandId))) {
-      await this.repo.upsertLayout({ ...DEFAULT_LAYOUT, brandId: this.config.defaultBrandId });
+      await this.repo.createLayout({ ...DEFAULT_LAYOUT, brandId: this.config.defaultBrandId });
       created += 1;
     }
     for (const template of SEED_TEMPLATES) {
