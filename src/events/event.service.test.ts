@@ -216,6 +216,45 @@ describe('notify-user/event', () => {
   });
 });
 
+describe('arranque con SEED_DEFAULT_TEMPLATES=true', () => {
+  it('siembra plantillas y catálogo de seguridad y ambos eventos se entregan por email e inbox', async () => {
+    const s = buildServices({ SEED_DEFAULT_TEMPLATES: 'true' });
+    await s.templates.onApplicationBootstrap();
+    await s.eventService.onApplicationBootstrap();
+    const keys = (await s.eventService.list()).map((e) => e.key).sort();
+    expect(keys).toEqual(['security.new-device', 'security.password-changed']);
+    for (const [eventKey, templateData] of [
+      ['security.new-device', { device: 'Chrome', when: 'ahora' }],
+      ['security.password-changed', {}],
+    ] as const) {
+      const result = await s.eventService.notifyUser(
+        notifyEventSchema.parse({
+          eventKey,
+          userId: 'u1',
+          contact: { email: 'u1@example.test' },
+          templateData,
+        }),
+        `seed-${eventKey}`,
+        caller,
+      );
+      expect(result.channels.map((c) => [c.channel, c.status])).toEqual([
+        ['email', 'sent'],
+        ['inbox', 'sent'],
+      ]);
+    }
+    expect(s.emailA.sent).toHaveLength(2);
+    expect((await s.notifications.list('u1', {})).items).toHaveLength(2);
+  });
+
+  it('con SEED_DEFAULT_TEMPLATES=false no hay plantillas pero el catálogo sí se siembra', async () => {
+    const s = buildServices({ SEED_DEFAULT_TEMPLATES: 'false' });
+    await s.templates.onApplicationBootstrap();
+    await s.eventService.onApplicationBootstrap();
+    expect(s.repo.templates).toHaveLength(0);
+    expect(await s.eventService.list()).toHaveLength(2);
+  });
+});
+
 describe('preferencias de canal', () => {
   it('lista con bloqueo en los obligatorios y persiste los cambios', async () => {
     const { s } = await setup();

@@ -52,7 +52,7 @@ openssl rand -base64 32
 pnpm db:migrate        # prisma migrate deploy: 2 migraciones (init y el índice de userReference)
 ```
 
-No hay script `db:seed`. Al arrancar, con `SEED_DEFAULT_TEMPLATES=true` (por defecto en development/test; en production el default es `false`), se siembra el layout de `DEFAULT_BRAND_ID` y las plantillas `welcome`, `password-reset` y `generic-notice` que falten.
+No hay script `db:seed`. Al arrancar, con `SEED_DEFAULT_TEMPLATES=true` (por defecto en development/test; en production el default es `false`), se siembra el layout de `DEFAULT_BRAND_ID` y las plantillas `welcome`, `password-reset`, `generic-notice` y las de seguridad que falten (el catálogo de eventos de sistema se siembra siempre).
 
 ### 2.4 Ejecutar
 
@@ -85,6 +85,12 @@ pnpm exec vitest run --project e2e test/e2e/content.e2e.test.ts
 ```
 
 Los e2e usan `test/support/app.ts` (sesiones de prueba con `session(...)` y cookies con `cookie(...)`) y un Redis en memoria. La suite cubre idempotencia, SSE, push, cifrado y purga.
+
+**Pruebas contra servicios reales (CI):**
+
+- **S3/MinIO** (`test/e2e/minio.e2e.test.ts`, job `s3-minio`): `POST /admin/images/upload-url`, PUT del objeto a la URL firmada, alta del broadcast con `imageKey` (HEAD real) y GET de `imageUrl`; incluye firma/tipo alterados (403). Se omite si no hay `TEST_S3_ENDPOINT`. A mano: `docker run -d -p 9000:9000 -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin -e MINIO_DEFAULT_BUCKETS=knx-images bitnamilegacy/minio:2024.10.13` y luego `TEST_S3_ENDPOINT=http://127.0.0.1:9000 pnpm exec vitest run --project e2e test/e2e/minio.e2e.test.ts`. Nota: la imagen oficial `minio/minio` ya no se publica y un service container de Actions no admite el comando `server /data`, por eso se usa el servidor MinIO de Bitnami (arranca solo y crea el bucket).
+- **Compatibilidad con la versión anterior** (`scripts/compat-smoke.sh`, job `compat-previous`, ADR 0013): migra una base con el esquema nuevo (imagen `migrate` recién construida), levanta la imagen publicada `PREVIOUS_VERSION` (hoy `1.4.4`, variable del job) y ejercita health, ready, `POST /internal/messages` (y replay), broadcast M2M, inbox, contador, lectura, ledger y plantillas. Al publicar una versión nueva hay que subir `PREVIOUS_VERSION`.
+- **FCM real — prueba manual** (no automatizable sin un proyecto Firebase): 1) crear un proyecto en Firebase, una app web y una cuenta de servicio (rol "Firebase Cloud Messaging API Admin"); 2) construir la imagen con `--build-arg WITH_FCM=true` (o usar la publicada `-fcm`) y definir `PUSH_PROVIDERS=webpush,fcm` y `FCM_CREDENTIALS_FILE=/run/secrets/fcm.json`; 3) obtener un token de registro de un cliente real (SDK web de Firebase con la VAPID key del proyecto) y registrarlo con `POST /push/subscriptions` (`kind: fcm`); 4) enviar un `POST /internal/messages` con `channel: push` y `userIds` del usuario: debe llegar la notificación al dispositivo y el mensaje quedar `ACCEPTED` en `/admin/messages`; 5) borrar el token en Firebase (o desinstalar) y reenviar: el envío debe quedar `gone` y la suscripción eliminarse; 6) tópicos (M2M con `X-Api-Key`): `POST /internal/push/topics/subscribe` con `{topic, userIds}`, luego `POST /internal/push/topics/send` con `Idempotency-Key`, comprobar la recepción y `POST /internal/push/topics/unsubscribe`.
 
 ---
 
@@ -124,7 +130,7 @@ Crear `konnectere-content-secrets` con las claves de `k8s/base/secret.example.ya
 
 **No commitear valores.** Los carga el responsable del entorno.
 
-El ConfigMap de `k8s/base` deja `SMS_PROVIDERS` y `PUSH_PROVIDERS` vacíos (canales deshabilitados: en production `log` no arranca) y `SEED_DEFAULT_TEMPLATES=true`: cada arranque siembra de forma idempotente las plantillas por defecto que falten (`welcome`, `password-reset`, `generic-notice`) sin pisar ediciones ni recrear las desactivadas. auth-bff usa `password-reset` para el restablecimiento de contraseña. Un auth-bff con `NOTIFIER=content` exige su id `auth-bff` en `SERVICE_API_KEYS`.
+El ConfigMap de `k8s/base` deja `SMS_PROVIDERS` y `PUSH_PROVIDERS` vacíos (canales deshabilitados: en production `log` no arranca) y `SEED_DEFAULT_TEMPLATES=true`: cada arranque siembra de forma idempotente las plantillas por defecto que falten (`welcome`, `password-reset`, `generic-notice` y las de seguridad `security-new-device` y `security-password-changed`, email e inbox) sin pisar ediciones ni recrear las desactivadas. auth-bff usa `password-reset` para el restablecimiento de contraseña. Un auth-bff con `NOTIFIER=content` exige su id `auth-bff` en `SERVICE_API_KEYS`.
 
 ### 4.3 Orden de despliegue (manual, equivalente al pipeline)
 
@@ -305,7 +311,7 @@ Se eligió reclamo condicional + advisory lock y no un outbox aparte porque el p
 
 ### 7.3 Migración compatible (ADR 0013)
 
-`20261213100000_messaging_v2` sólo **agrega** (tablas, columnas nulas o con default, índices); no renombra ni borra. Los pods de la versión anterior siguen funcionando con el esquema nuevo: sus `INSERT` en `notification`/`message`/`push_subscription`/`known_user` no mencionan las columnas nuevas (nulas o con default `hidden=false`), y el único índice único nuevo (`notification(broadcastId, userId)`) no afecta filas con `broadcastId` nulo. Efecto aceptado durante el rollout: un pod viejo no filtra `hidden`/`expireAt` al listar. Como el Job de migración corre antes del despliegue, no hay ventana sin esquema. Rollback: la app anterior es compatible; las tablas nuevas quedan sin uso.
+`20261213100000_messaging_v2` sólo **agrega** (tablas, columnas nulas o con default, índices); no renombra ni borra. Los pods de la versión anterior siguen funcionando con el esquema nuevo: sus `INSERT` en `notification`/`message`/`push_subscription`/`known_user` no mencionan las columnas nuevas (nulas o con default `hidden=false`), y el único índice único nuevo (`notification(broadcastId, userId)`) no afecta filas con `broadcastId` nulo. Efecto aceptado durante el rollout: un pod viejo no filtra `hidden`/`expireAt` al listar. Como el Job de migración corre antes del despliegue, no hay ventana sin esquema. Rollback: la app anterior es compatible; las tablas nuevas quedan sin uso. Esta compatibilidad **se verifica en CI** con la imagen publicada anterior (job `compat-previous`, ver §2.6).
 
 ### 7.4 Imágenes
 
@@ -313,7 +319,9 @@ Puerto `ImageStorage` con adaptadores `S3ImageStorage` (SigV4 por query string i
 
 ### 7.5 Eventos, preferencias y dispositivo nuevo
 
-`EventDefinition` define canales por defecto y plantilla por canal; `NotificationPreference` guarda sólo lo que el usuario desactivó. Los eventos `mandatory` ignoran las preferencias (y la API las rechaza). **Dispositivo nuevo:** la detección y el endpoint (`POST /internal/security/device-seen`) viven en content; **el disparo desde el login de auth-bff no está implementado en este cambio** (alcance acotado a content/content-web). Para integrarlo, auth-bff debe llamar a ese endpoint tras un login exitoso con la huella que calcule (p. ej. hash de user-agent + atributos estables) y los datos de contacto del usuario; content decide si alertar.
+`EventDefinition` define canales por defecto y plantilla por canal; `NotificationPreference` guarda sólo lo que el usuario desactivó. Los eventos `mandatory` ignoran las preferencias (y la API las rechaza). **Dispositivo nuevo:** la detección y el endpoint (`POST /internal/security/device-seen`) viven en content; auth-bff lo llama tras cada login exitoso (best-effort, sin bloquear el login) con una huella derivada del user-agent y un id de dispositivo en cookie, e IP enmascarada; content decide si alertar. El cambio de contraseña dispara `security.password-changed` por `POST /internal/notify-user/event`. Con `SEED_DEFAULT_TEMPLATES=true` se siembran también las plantillas `security-new-device`/`security-password-changed`; el catálogo de eventos de sistema se siembra siempre al arrancar.
+
+**Inbox en vivo:** al desactivar, reactivar o borrar un broadcast ya enviado, las notificaciones se ocultan/muestran y se emite `unread-count` por SSE a cada destinatario, de modo que el contador de la campana se actualiza sin recargar.
 
 ### 7.6 Push
 

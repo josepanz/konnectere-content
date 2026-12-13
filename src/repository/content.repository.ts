@@ -256,6 +256,8 @@ export abstract class ContentRepository {
   abstract createBroadcastNotifications(
     items: readonly NewNotification[],
   ): Promise<NotificationRecord[]>;
+  /** Usuarios con una notificación de ese broadcast (para refrescar su contador al ocultarla o mostrarla). */
+  abstract listBroadcastRecipients(broadcastId: string): Promise<string[]>;
   abstract setBroadcastHidden(broadcastId: string, hidden: boolean): Promise<number>;
   abstract setBroadcastExpiry(broadcastId: string, expireAt: Date | null): Promise<number>;
   abstract deleteBroadcastNotifications(broadcastId: string): Promise<number>;

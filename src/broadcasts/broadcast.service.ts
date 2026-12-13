@@ -210,7 +210,7 @@ export class BroadcastService {
     if (updated === 'conflict')
       throw new ConflictException('El broadcast cambió: recargar y reintentar');
     if (!updated) throw new NotFoundException('Broadcast no encontrado');
-    if (current.status === 'SENT') await this.content.setBroadcastHidden(id, !active);
+    if (current.status === 'SENT') await this.setHidden(id, !active);
     return toBroadcastView(updated);
   }
 
@@ -222,7 +222,17 @@ export class BroadcastService {
     if (deleted === 'conflict')
       throw new ConflictException('El broadcast cambió: recargar y reintentar');
     if (!deleted) throw new NotFoundException('Broadcast no encontrado');
-    if (current.status === 'SENT') await this.content.setBroadcastHidden(id, true);
+    if (current.status === 'SENT') await this.setHidden(id, true);
+  }
+
+  /** Oculta/muestra lo entregado y avisa por SSE (`unread-count`) a cada destinatario para que su inbox se actualice en vivo. */
+  private async setHidden(id: string, hidden: boolean): Promise<void> {
+    await this.content.setBroadcastHidden(id, hidden);
+    const users = await this.content.listBroadcastRecipients(id);
+    const BATCH = 50;
+    for (let i = 0; i < users.length; i += BATCH) {
+      await Promise.all(users.slice(i, i + BATCH).map((u) => this.notifications.emitCount(u)));
+    }
   }
 
   // ---- envío ----
