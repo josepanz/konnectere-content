@@ -80,7 +80,8 @@ Puerto del host `3004` → contenedor `3000`. El `docker-compose.yml` incluye `c
 ```bash
 pnpm lint
 pnpm typecheck
-pnpm test                                                   # unit, integración y e2e con cobertura
+pnpm test                                                   # unit y e2e con cobertura
+pnpm test:integration                                       # Postgres real (TEST_DATABASE_URL); en CI, workflow Integration
 pnpm exec vitest run --project e2e test/e2e/content.e2e.test.ts
 ```
 
@@ -332,3 +333,48 @@ Puerto `ImageStorage` con adaptadores `S3ImageStorage` (SigV4 por query string i
 ### 7.7 Montaje del inbox en el shell
 
 La campana, los popups de login y las preferencias los exporta `konnectere-content-web` (`NotificationBell`, `LoginAnnouncements`, `NotificationPreferences`); montarlos en el shell queda a cargo del orquestador (ver la guía de content-web). El panel de notificaciones que el shell ya trae no conoce `actionLabel`/`actionUrl`, imágenes firmadas ni anuncios.
+
+---
+
+## 8. Auditoría: activar, probar y operar
+
+Variables, tablas y evento: [configuracion.md sección 16](./configuracion.md#16-auditoría-de-datos-y-eventos-opcional).
+
+### 8.1 Cómo está cableado
+
+```mermaid
+flowchart LR
+  REQ[Request mutante] --> INT[DataAuditInterceptor: actor, motivo, traza, IP, UA]
+  INT --> SVC[Servicios y repositorios]
+  SVC --> PRISMA["PrismaBase.prisma = auditPrisma(PrismaClient): set_config knx.* en la transacción"]
+  PRISMA --> TRG[Trigger fn_knx_data_audit]
+  TRG --> LOG[(data_audit_log)]
+  GRD[PermissionsGuard 403] --> OBX[(audit_event_outbox)]
+  LOG --> RLY[DataAuditRelay]
+  OBX --> DSP[AuditEventDispatcher]
+  RLY --> ADM[admin-bff /internal/data-changes]
+  DSP --> ADM2[admin-bff /internal/audit-events]
+```
+
+- `PrismaBase` (`src/repository/prisma-base.ts`) crea el cliente con `auditPrisma`; `PrismaMessagingRepository` comparte ese cliente, así que repositorios de contenido y de mensajería avanzada quedan cubiertos (incluidas las `$transaction` interactivas).
+- `auditWiring` (`src/audit/audit-wiring.ts`) monta `DataAuditModule.forRoot` con ese mismo cliente (un solo pool) y el job de ancla. Con un repositorio que no es Prisma (tests en memoria) los endpoints de auditoría responden con error al usarse y no hay nada más activo.
+- Las rutas de sesión usan guards por controlador (no hay `APP_GUARD` de CSRF), por lo que `POST /internal/data-audit/verify` (M2M) no necesita excepciones.
+- **Las operaciones de modelo de Prisma son perezosas**: dentro de un servicio bajo el interceptor el `await` ocurre en el contexto; si se devuelve una `PrismaPromise` sin esperar desde un callback de `runWithAuditContext`, se ejecuta fuera del contexto. Usar `async () => await prisma.x.update(...)`; para jobs, `withAuditContext(prisma, { actor: 'job:<nombre>', source: 'job' }, (tx) => ...)`.
+
+### 8.2 Activar en un ambiente
+
+1. Aplicar la migración `*_data_audit` (`pnpm db:migrate`; en Kubernetes la corre el Job). Es aditiva y compatible con la versión anterior (el job `compat-previous` lo comprueba).
+2. `DATA_AUDIT_ENABLED=true` y `AUDIT_SOURCE_ID=content` (ya en el ConfigMap); la clave de admin-bff debe estar en `SERVICE_API_KEYS`.
+3. Para centralizar: hash de una clave con id `content` en `SERVICE_API_KEYS` de admin-bff; la clave en claro en el Secret (`DATA_AUDIT_RELAY_API_KEY`, `AUDIT_EVENTS_API_KEY`); `DATA_AUDIT_RELAY_*` y `AUDIT_EVENTS_*` del ConfigMap. Sin clave, admin-bff responde 401 y el relay/outbox reintentan con backoff.
+4. La NetworkPolicy permite el egress a admin-bff (puerto 3000).
+5. Comprobar: `curl -H "X-Api-Key: $KEY" "$BASE/api/content/v1/internal/data-audit?table=layout&limit=5"` y `curl -X POST -H "X-Api-Key: $KEY" -H 'content-type: application/json' -d '{}' "$BASE/api/content/v1/internal/data-audit/verify"` (`ok: true`).
+
+### 8.3 Auditar una tabla nueva
+
+1. `pnpm exec knx-audit fields`; en este repo `created_at`/`created_by` van como `auditCreatedAt`/`auditCreatedBy` con `@map` (el modelo ya tiene `createdAt`/`createdBy`).
+2. `knx-audit migration --tables <tabla> --volatile <tabla>=updatedAt` (nombres de columna de la base, camelCase aquí). En Windows el binario no imprime ni escribe (compara mal la URL del módulo): usar `node -e "import('./node_modules/@konnectere/bff-kit/dist/cli.js').then(m => process.stdout.write(m.runCli([...])))"`.
+3. `pnpm exec prisma format`, `pnpm typecheck`, `pnpm db:migrate` y un caso en `test/integration/data-audit.int.test.ts`.
+
+### 8.4 Pruebas
+
+`test/integration/data-audit.int.test.ts` (workflow `Integration`, Postgres 18 con las migraciones aplicadas; **sin skips**: con `CI=true` y sin `TEST_DATABASE_URL` falla) arranca la app completa con los repositorios Prisma reales: crear/actualizar un layout por HTTP deja actor, motivo, traza, IP y user-agent; endpoints internos M2M (listado, verify); los jobs quedan como `system:konnectere-content`; y `PERMISSION_DENIED` llega al outbox. `pnpm test` corre solo `unit` y `e2e` (en memoria).

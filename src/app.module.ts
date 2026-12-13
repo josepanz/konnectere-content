@@ -43,6 +43,7 @@ import {
 import { defaultCatalog } from './channels/catalog.js';
 import { ChannelRegistry } from './channels/registry.js';
 import { PROVIDER_CATALOG, type ProviderCatalog } from './channels/types.js';
+import { auditWiring } from './audit/audit-wiring.js';
 import { pinoHttpOptions, sessionModuleOptions } from './app.module-options.js';
 import { APP_CONFIG, type AppConfig, loadConfig } from './config/app-config.js';
 import { HealthController } from './health/health.controller.js';
@@ -83,12 +84,17 @@ export interface AppModuleOptions {
 @Module({})
 export class AppModule implements NestModule {
   static forRoot(options: AppModuleOptions = {}): DynamicModule {
-    const config: AppConfig = loadConfig(options.env ?? process.env);
+    const env = options.env ?? process.env;
+    const config: AppConfig = loadConfig(env);
+    // Un solo repositorio (y cliente de Prisma) para la DI y el módulo de auditoría.
+    const repository = options.repository ?? new PrismaContentRepository(config.databaseUrl);
+    const audit = auditWiring(env, repository);
     return {
       module: AppModule,
       imports: [
         LoggerModule.forRoot({ pinoHttp: pinoHttpOptions(config) }),
         SessionModule.forRoot(sessionModuleOptions(config, options.redis)),
+        ...audit.imports,
         ThrottlerModule.forRoot([
           { name: 'default', ttl: config.rateLimit.ttlMs, limit: config.rateLimit.max },
         ]),
@@ -117,7 +123,7 @@ export class AppModule implements NestModule {
         { provide: APP_FILTER, useClass: ProblemDetailsFilter },
         {
           provide: ContentRepository,
-          useFactory: () => options.repository ?? new PrismaContentRepository(config.databaseUrl),
+          useValue: repository,
         },
         {
           provide: PROVIDER_CATALOG,
@@ -130,6 +136,7 @@ export class AppModule implements NestModule {
             (config.redisUrl ? RedisPubSub.fromUrl(config.redisUrl) : new LocalPubSub()),
         },
         ...messagingProviders(options, config),
+        ...audit.providers,
         ChannelRegistry,
         StreamHub,
         NotificationService,

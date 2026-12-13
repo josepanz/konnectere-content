@@ -867,3 +867,15 @@ La plantilla de un canal es la indicada en `templates[canal]`; si falta, la clav
 | 63  | `GET /storage/local/:name` | Lectura con URL firmada de corta duración (`exp`, `sig`).                                  |
 
 Sólo responden con `STORAGE_DRIVER=local` (prohibido en `production`); no usan sesión: la autorización es la firma.
+
+## H. Auditoría de datos (montada por `@konnectere/bff-kit`)
+
+Solo con `DATA_AUDIT_ENABLED=true`. M2M (`X-Api-Key` contra `SERVICE_API_KEYS`; sin sesión ni CSRF); los consume admin-bff. No están en el conteo de 63.
+
+| Método y ruta                                                        | Descripción                                                                                                                                                               |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/content/v1/internal/data-audit`                            | Cambios de `data_audit_log`, más recientes primero. Query: `table`, `recordId`, `actor`, `traceId`, `from`, `to`, `before`, `limit` (máx. 500). `{ items, nextBefore? }`. |
+| `GET /api/content/v1/internal/data-audit/records/:table/:id/history` | Historial de un registro con el diff campo a campo.                                                                                                                       |
+| `POST /api/content/v1/internal/data-audit/verify`                    | Body opcional `{ table, recordId, fromSeq }`; verifica cadenas y filas vivas. `{ ok, checked, failure?, brokenAtSeq? }`.                                                  |
+
+Errores: `401` (clave ausente o inválida), `400` (parámetro inválido). Las mutaciones administrativas aceptan `X-Change-Reason` (o `reason` en el cuerpo) para dejar el motivo del cambio.

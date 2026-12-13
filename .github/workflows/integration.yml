@@ -1,0 +1,55 @@
+# Integración contra Postgres real (sin skips): aplica las migraciones y corre los tests con Prisma 7 + Postgres,
+# incluida la auditoría de datos (`auditPrisma`, trigger, redacción, outbox). Vive en su propio workflow para que
+# `scripts/sync-templates.mjs` (que reescribe ci.yml) no lo pise.
+name: Integration
+
+on:
+  push:
+    branches: [master, qa, develop, 'release/**', 'hotfix/**']
+  pull_request:
+    branches: [master, qa, develop]
+
+concurrency:
+  group: integration-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U test" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://test:test@127.0.0.1:5432/test
+      TEST_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: '@josepanz'
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Cliente de Prisma
+        run: pnpm prisma:generate
+      - name: Migraciones (incluye la auditoría de datos)
+        run: pnpm db:migrate
+      - name: Tests de integración
+        run: pnpm test:integration
