@@ -76,12 +76,13 @@ describe('ContentCipher', () => {
 
   it('cifra y descifra (AES-GCM) con iv aleatorio', () => {
     const cipher = new ContentCipher([k1]);
-    const a = cipher.seal('secreto');
-    const b = cipher.seal('secreto');
+    const plain = 'secreto-de-largo-suficiente-para-no-coincidir-por-azar';
+    const a = cipher.seal(plain);
+    const b = cipher.seal(plain);
     expect(a.keyId).toBe('k1');
     expect(a.payload).not.toBe(b.payload);
-    expect(a.payload).not.toContain('secreto');
-    expect(cipher.open(a)).toBe('secreto');
+    expect(a.payload).not.toContain(plain);
+    expect(cipher.open(a)).toBe(plain);
   });
   it('rota claves: cifra con la activa y descifra con cualquiera', () => {
     const old = new ContentCipher([k1]).seal('viejo');

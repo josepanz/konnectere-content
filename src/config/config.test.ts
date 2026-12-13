@@ -12,7 +12,49 @@ describe('loadConfig', () => {
     expect(config.encryption.keys[0]?.keyId).toBe('k1');
     expect(config.swaggerEnabled).toBe(true);
     expect(config.redisUrl).toBe('redis://localhost:6379');
-    expect(loadConfig(testEnv({ NODE_ENV: 'production' })).swaggerEnabled).toBe(false);
+    expect(
+      loadConfig(testEnv({ NODE_ENV: 'production', ALLOW_LOG_PROVIDERS: 'true' })).swaggerEnabled,
+    ).toBe(false);
+  });
+  describe('proveedor log en production', () => {
+    const prod = (extra: Record<string, string> = {}) =>
+      testEnv({ NODE_ENV: 'production', ...extra });
+    it('falla al arrancar si un canal habilitado sólo tiene log y nombra las variables', () => {
+      expect(() => loadConfig(prod())).toThrow(/EMAIL_PROVIDERS, SMS_PROVIDERS, PUSH_PROVIDERS/);
+      expect(() => loadConfig(prod({ EMAIL_PROVIDERS: 'smtp', SMTP_HOST: 'h' }))).toThrow(
+        /SMS_PROVIDERS, PUSH_PROVIDERS/,
+      );
+    });
+    it('se acepta con ALLOW_LOG_PROVIDERS=true, con un proveedor real o con el canal deshabilitado', () => {
+      expect(() => loadConfig(prod({ ALLOW_LOG_PROVIDERS: 'true' }))).not.toThrow();
+      expect(() =>
+        loadConfig(
+          prod({
+            EMAIL_PROVIDERS: 'smtp,log',
+            SMTP_HOST: 'h',
+            SMS_PROVIDERS: '',
+            PUSH_PROVIDERS: '',
+          }),
+        ),
+      ).not.toThrow();
+    });
+    it('en development/test log sigue permitido', () => {
+      expect(() => loadConfig(testEnv())).not.toThrow();
+    });
+  });
+  it('SEED_DEFAULT_TEMPLATES: false en production y true en dev/test, con override explícito', () => {
+    const base = { ALLOW_LOG_PROVIDERS: 'true' };
+    expect(loadConfig(testEnv()).seedDefaultTemplates).toBe(true);
+    expect(loadConfig(testEnv({ NODE_ENV: 'production', ...base })).seedDefaultTemplates).toBe(
+      false,
+    );
+    expect(
+      loadConfig(testEnv({ NODE_ENV: 'production', SEED_DEFAULT_TEMPLATES: 'true', ...base }))
+        .seedDefaultTemplates,
+    ).toBe(true);
+    expect(loadConfig(testEnv({ SEED_DEFAULT_TEMPLATES: 'false' })).seedDefaultTemplates).toBe(
+      false,
+    );
   });
   it.each([
     [{ DATABASE_URL: '' }, /DATABASE_URL/],

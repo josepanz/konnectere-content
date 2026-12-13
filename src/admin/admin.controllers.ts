@@ -1,8 +1,10 @@
 import {
   Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   NotFoundException,
   Param,
@@ -11,7 +13,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   CsrfGuard,
   CurrentSession,
@@ -23,6 +25,7 @@ import {
 import { hasPermission } from '@konnectere/contracts';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { expectedVersion } from '../common/optimistic.js';
 import { parseOrBadRequest } from '../common/zod.js';
 import {
   broadcastSchema,
@@ -30,6 +33,7 @@ import {
   messageQuerySchema,
   type BroadcastResult,
 } from '../messages/message.dto.js';
+import { idempotencyKeyFrom } from '../messages/internal.controller.js';
 import { MessageService } from '../messages/message.service.js';
 import { ContentRepository } from '../repository/content.repository.js';
 import { TemplateService } from '../templates/template.service.js';
@@ -93,8 +97,12 @@ const draftPreviewSchema = z
     path: ['subject'],
   });
 
+const version = z.number().int().positive();
+
 const layoutCreate = z
   .object({
+    /** Sólo para reemplazar el layout existente de la marca (alternativa a `If-Match`). */
+    version: version.optional(),
     brandId: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
     name: z.string().min(1).max(100),
     headerHtml: z.string().max(20_000).default(''),
@@ -105,6 +113,11 @@ const layoutCreate = z
   })
   .strict();
 const layoutPatch = layoutCreate.omit({ brandId: true }).partial();
+
+type Headers_ = Record<string, string | string[] | undefined>;
+
+const conflict = () =>
+  new ConflictException('El layout fue modificado por otro usuario; recargue y reintente');
 
 const guards = [SessionGuard, PermissionsGuard, CsrfGuard] as const;
 
@@ -206,18 +219,41 @@ export class AdminLayoutsController {
 
   @Post()
   @RequirePermissions('content:templates.write')
-  @ApiOperation({ summary: 'Crear o reemplazar el layout de una marca' })
-  create(@Body() body: unknown) {
-    return this.repo.upsertLayout(parseOrBadRequest(layoutCreate, body));
+  @ApiOperation({
+    summary:
+      'Crear el layout de una marca; si ya existe, reemplazarlo exige `If-Match` o `version` (428 sin ella, 409 si cambió)',
+  })
+  async create(@Body() body: unknown, @Headers() headers: Headers_) {
+    const { version: bodyVersion, ...input } = parseOrBadRequest(layoutCreate, body);
+    const existing = await this.repo.findLayoutByBrand(input.brandId);
+    if (!existing) {
+      const created = await this.repo.createLayout(input);
+      if (!created) throw conflict(); // carrera: otro lo creó entre la lectura y el insert
+      return created;
+    }
+    const updated = await this.repo.updateLayout(
+      existing.id,
+      input,
+      expectedVersion(headers, bodyVersion),
+    );
+    if (updated === 'conflict' || updated === null) throw conflict();
+    return updated;
   }
 
   @Put(':id')
   @RequirePermissions('content:templates.write')
-  async update(@Param('id') id: string, @Body() body: unknown) {
+  @ApiOperation({
+    summary: 'Actualizar; exige `If-Match` o `version` (428 sin ella, 409 si el layout cambió)',
+  })
+  async update(@Param('id') id: string, @Body() body: unknown, @Headers() headers: Headers_) {
+    const { version: bodyVersion, ...patch } = parseOrBadRequest(layoutPatch, body);
+    const layoutId = parseOrBadRequest(uuid, id);
     const updated = await this.repo.updateLayout(
-      parseOrBadRequest(uuid, id),
-      parseOrBadRequest(layoutPatch, body),
+      layoutId,
+      patch,
+      expectedVersion(headers, bodyVersion),
     );
+    if (updated === 'conflict') throw conflict();
     if (!updated) throw new NotFoundException('Layout no encontrado');
     return updated;
   }
@@ -259,17 +295,21 @@ export class AdminMessagesController {
   @Post('notifications/broadcast')
   @RequirePermissions('content:notifications.send')
   @ApiOperation({ summary: 'Broadcast manual por lista de usuarios o por permiso' })
+  @ApiHeader({ name: 'Idempotency-Key', required: false })
   async broadcast(
     @CurrentSession() session: StoredSession,
     @Body() body: unknown,
+    @Headers() headers: Record<string, string | string[] | undefined>,
   ): Promise<BroadcastResult> {
     const input = parseOrBadRequest(broadcastSchema, body);
     const request = broadcastToRequest(input);
-    const { result } = await this.messages.send(request, `admin-${randomUUID()}`, {
+    // Con `Idempotency-Key` un reintento del cliente no duplica el broadcast; sin ella, cada envío es nuevo.
+    const key = headers['idempotency-key'] ? idempotencyKeyFrom(headers) : `admin-${randomUUID()}`;
+    const sent = await this.messages.send(request, key, {
       callerId: `admin:${session.userId}`,
       sourceService: 'admin',
       userReference: session.userId,
     });
-    return { ...result, recipients: (await this.messages.resolveUsers(request)).length };
+    return { ...sent.result, recipients: await this.messages.recipientsOf(request, sent) };
   }
 }

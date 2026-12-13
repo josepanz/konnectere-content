@@ -44,7 +44,10 @@ const envSchema = z.object({
   PURGE_CRON: z.string().default('0 3 * * *'),
   DEFAULT_LOCALE: z.string().default('es'),
   DEFAULT_BRAND_ID: z.string().default('default'),
-  SEED_DEFAULT_TEMPLATES: bool(true),
+  /** Sin valor: `true` en development/test y `false` en production. */
+  SEED_DEFAULT_TEMPLATES: optional(z.stringbool()),
+  MESSAGE_PENDING_RETRY_SECONDS: z.coerce.number().int().min(1).default(120),
+  ALLOW_LOG_PROVIDERS: bool(false),
   SSE_MAX_CONNECTIONS_PER_USER: z.coerce.number().int().min(1).default(5),
 
   RATE_LIMIT_TTL_SECONDS: z.coerce.number().int().positive().default(60),
@@ -105,6 +108,8 @@ export interface AppConfig {
   defaultLocale: string;
   defaultBrandId: string;
   seedDefaultTemplates: boolean;
+  /** Un mensaje PENDING más viejo que esto se reintenta al repetir su Idempotency-Key. */
+  pendingRetryMs: number;
   rateLimit: { ttlMs: number; max: number };
   email: {
     providers: string[];
@@ -268,6 +273,27 @@ function assertProviderRequirements(e: Env): void {
   }
 }
 
+/**
+ * En producción un canal cuyo único proveedor es `log` marcaría como enviados mensajes que nunca salen.
+ * Se puede deshabilitar el canal (lista vacía) o aceptar el riesgo con `ALLOW_LOG_PROVIDERS=true`.
+ */
+function assertNoLogOnlyChannels(e: Env, isProduction: boolean): void {
+  if (!isProduction || e.ALLOW_LOG_PROVIDERS) return;
+  const channels = [
+    ['EMAIL_PROVIDERS', e.EMAIL_PROVIDERS],
+    ['SMS_PROVIDERS', e.SMS_PROVIDERS],
+    ['PUSH_PROVIDERS', e.PUSH_PROVIDERS],
+  ] as const;
+  const bad = channels.filter(([, ids]) => ids.length > 0 && ids.every((id) => id === 'log'));
+  if (bad.length > 0) {
+    throw new ConfigError(
+      `${bad.map(([name]) => name).join(', ')}: en production el proveedor "log" no envía nada ` +
+        'pero los mensajes quedarían ACCEPTED. Configurá un proveedor real, dejá la variable vacía ' +
+        'para deshabilitar el canal o definí ALLOW_LOG_PROVIDERS=true para aceptarlo explícitamente.',
+    );
+  }
+}
+
 function buildEmail(e: Env): AppConfig['email'] {
   return {
     providers: e.EMAIL_PROVIDERS,
@@ -306,6 +332,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const encryption = buildEncryption(e);
   const sms = buildSms(e);
   assertProviderRequirements(e);
+  assertNoLogOnlyChannels(e, isProduction);
 
   return {
     nodeEnv: e.NODE_ENV,
@@ -326,7 +353,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     purge: { enabled: e.PURGE_ENABLED, cron: e.PURGE_CRON },
     defaultLocale: e.DEFAULT_LOCALE,
     defaultBrandId: e.DEFAULT_BRAND_ID,
-    seedDefaultTemplates: e.SEED_DEFAULT_TEMPLATES,
+    seedDefaultTemplates: e.SEED_DEFAULT_TEMPLATES ?? !isProduction,
+    pendingRetryMs: e.MESSAGE_PENDING_RETRY_SECONDS * 1000,
     rateLimit: { ttlMs: e.RATE_LIMIT_TTL_SECONDS * 1000, max: e.RATE_LIMIT_MAX },
     email: buildEmail(e),
     sms,
