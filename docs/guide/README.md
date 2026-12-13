@@ -8,13 +8,13 @@ Base de la API: `/api/content/v1`. Puerto local: `3004`.
 
 ## Índice
 
-| Documento | Contenido |
-|---|---|
-| [endpoints.md](./endpoints.md) | Los 27 endpoints (25 de negocio o M2M y 2 de health): sesión, permisos, `Idempotency-Key`, body y query, respuestas, errores y ejemplos curl. |
-| [configuracion.md](./configuracion.md) | Cada variable de entorno, proveedores por canal (SMTP, SMS HTTP, webpush, FCM), cifrado de auditoría, retención y build args. |
-| [implementacion.md](./implementacion.md) | Local (Docker y pnpm), migraciones (ADR 0013), despliegue con kustomize, integración de productores por M2M y alta de un endpoint. |
-| [diagramas.md](./diagramas.md) | Flujo de mensajes y broadcast, ciclo de vida de un mensaje, despacho con fallback, stream SSE y ER desde Prisma. |
-| [troubleshooting.md](./troubleshooting.md) | Errores reales de configuración, API, entrega, tiempo real, purga y plantillas, más inconsistencias detectadas. |
+| Documento                                  | Contenido                                                                                                                                     |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| [endpoints.md](./endpoints.md)             | Los 27 endpoints (25 de negocio o M2M y 2 de health): sesión, permisos, `Idempotency-Key`, body y query, respuestas, errores y ejemplos curl. |
+| [configuracion.md](./configuracion.md)     | Cada variable de entorno, proveedores por canal (SMTP, SMS HTTP, webpush, FCM), cifrado de auditoría, retención y build args.                 |
+| [implementacion.md](./implementacion.md)   | Local (Docker y pnpm), migraciones (ADR 0013), despliegue con kustomize, integración de productores por M2M y alta de un endpoint.            |
+| [diagramas.md](./diagramas.md)             | Flujo de mensajes y broadcast, ciclo de vida de un mensaje, despacho con fallback, stream SSE y ER desde Prisma.                              |
+| [troubleshooting.md](./troubleshooting.md) | Errores reales de configuración, API, entrega, tiempo real, purga y plantillas, más inconsistencias detectadas.                               |
 
 ## Lectura rápida
 
