@@ -56,35 +56,51 @@ enum PushKind {
 
 /// Marca (branding) de los emails: cabecera, pie y colores.
 model Layout {
-  id              String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  brandId         String   @unique
+  id              String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  brandId         String    @unique
   name            String
-  headerHtml      String   @default("")
-  footerHtml      String   @default("")
-  primaryColor    String   @default("#2563eb")
-  backgroundColor String   @default("#f4f4f5")
-  textColor       String   @default("#18181b")
+  headerHtml      String    @default("")
+  footerHtml      String    @default("")
+  primaryColor    String    @default("#2563eb")
+  backgroundColor String    @default("#f4f4f5")
+  textColor       String    @default("#18181b")
   /// Concurrencia optimista (If-Match): se incrementa en cada actualización.
-  version         Int      @default(1)
-  createdAt       DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  auditCreatedAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  auditCreatedBy  String?   @map("created_by")
+  lastChangedAt   DateTime? @map("last_changed_at") @db.Timestamptz(3)
+  lastChangedBy   String?   @map("last_changed_by")
+  changedReason   String?   @map("changed_reason")
+  audVersion      Int       @default(1) @map("aud_version")
+  checksum        String?
+  changeSignature String?   @map("change_signature")
 
   @@map("layout")
 }
 
 /// Plantilla versionada por (key, canal, locale).
 model Template {
-  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  key       String
-  channel   Channel
-  locale    String
-  subject   String?
-  bodyHtml  String?
-  bodyText  String
-  version   Int      @default(1)
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  id              String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  key             String
+  channel         Channel
+  locale          String
+  subject         String?
+  bodyHtml        String?
+  bodyText        String
+  version         Int       @default(1)
+  active          Boolean   @default(true)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  auditCreatedAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  auditCreatedBy  String?   @map("created_by")
+  lastChangedAt   DateTime? @map("last_changed_at") @db.Timestamptz(3)
+  lastChangedBy   String?   @map("last_changed_by")
+  changedReason   String?   @map("changed_reason")
+  audVersion      Int       @default(1) @map("aud_version")
+  checksum        String?
+  changeSignature String?   @map("change_signature")
 
   @@unique([key, channel, locale, version])
   @@index([key, channel, locale, active])
@@ -196,37 +212,45 @@ model KnownUser {
 
 /// Broadcast administrable (segmentado, programable, con auditoría de autoría).
 model Broadcast {
-  id          String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  title       String
-  body        String
-  category    String          @default("general")
-  severity    Severity        @default(INFO)
-  link        String?
-  actionLabel String?
-  actionUrl   String?
-  imageKey    String?
+  id              String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  title           String
+  body            String
+  category        String          @default("general")
+  severity        Severity        @default(INFO)
+  link            String?
+  actionLabel     String?
+  actionUrl       String?
+  imageKey        String?
   /// ALL | TENANT | GROUP | UNIT | USER
-  targetType  String          @default("ALL")
+  targetType      String          @default("ALL")
   /// Selectores `{tenant?, group?, unit?, user?}` (máx. configurable).
-  selectors   Json            @default("[]")
-  permission  String?
+  selectors       Json            @default("[]")
+  permission      String?
   /// Cuándo se publica (efectivo siempre; inmediato = fecha de alta).
-  publishAt   DateTime        @db.Timestamptz(3)
-  expireAt    DateTime?       @db.Timestamptz(3)
-  status      BroadcastStatus @default(SCHEDULED)
-  active      Boolean         @default(true)
-  recipients  Int             @default(0)
-  messageId   String?         @db.Uuid
-  sentAt      DateTime?       @db.Timestamptz(3)
-  error       String?
-  version     Int             @default(1)
+  publishAt       DateTime        @db.Timestamptz(3)
+  expireAt        DateTime?       @db.Timestamptz(3)
+  status          BroadcastStatus @default(SCHEDULED)
+  active          Boolean         @default(true)
+  recipients      Int             @default(0)
+  messageId       String?         @db.Uuid
+  sentAt          DateTime?       @db.Timestamptz(3)
+  error           String?
+  version         Int             @default(1)
   /// Identidad autenticada del request (sesión), nunca del cuerpo.
-  createdBy   String
-  updatedBy   String
-  deletedAt   DateTime?       @db.Timestamptz(3)
-  deletedBy   String?
-  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime        @updatedAt @db.Timestamptz(3)
+  createdBy       String
+  updatedBy       String
+  deletedAt       DateTime?       @db.Timestamptz(3)
+  deletedBy       String?
+  createdAt       DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
+  auditCreatedAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  auditCreatedBy  String?         @map("created_by")
+  lastChangedAt   DateTime?       @map("last_changed_at") @db.Timestamptz(3)
+  lastChangedBy   String?         @map("last_changed_by")
+  changedReason   String?         @map("changed_reason")
+  audVersion      Int             @default(1) @map("aud_version")
+  checksum        String?
+  changeSignature String?         @map("change_signature")
 
   @@index([status, publishAt])
   @@index([deletedAt, createdAt(sort: Desc), id])
@@ -235,29 +259,37 @@ model Broadcast {
 
 /// Anuncio al login (popup) con prioridad y tope diario por usuario.
 model Announcement {
-  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  title       String
-  body        String
-  imageKey    String?
-  severity    Severity  @default(INFO)
-  link        String?
-  actionLabel String?
-  actionUrl   String?
-  priority    Int       @default(0)
-  dailyCap    Int       @default(1)
-  targetType  String    @default("ALL")
-  selectors   Json      @default("[]")
-  permission  String?
-  publishAt   DateTime? @db.Timestamptz(3)
-  expireAt    DateTime? @db.Timestamptz(3)
-  active      Boolean   @default(true)
-  version     Int       @default(1)
-  createdBy   String
-  updatedBy   String
-  deletedAt   DateTime? @db.Timestamptz(3)
-  deletedBy   String?
-  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  id              String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  title           String
+  body            String
+  imageKey        String?
+  severity        Severity  @default(INFO)
+  link            String?
+  actionLabel     String?
+  actionUrl       String?
+  priority        Int       @default(0)
+  dailyCap        Int       @default(1)
+  targetType      String    @default("ALL")
+  selectors       Json      @default("[]")
+  permission      String?
+  publishAt       DateTime? @db.Timestamptz(3)
+  expireAt        DateTime? @db.Timestamptz(3)
+  active          Boolean   @default(true)
+  version         Int       @default(1)
+  createdBy       String
+  updatedBy       String
+  deletedAt       DateTime? @db.Timestamptz(3)
+  deletedBy       String?
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  auditCreatedAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  auditCreatedBy  String?   @map("created_by")
+  lastChangedAt   DateTime? @map("last_changed_at") @db.Timestamptz(3)
+  lastChangedBy   String?   @map("last_changed_by")
+  changedReason   String?   @map("changed_reason")
+  audVersion      Int       @default(1) @map("aud_version")
+  checksum        String?
+  changeSignature String?   @map("change_signature")
 
   @@index([active, deletedAt, priority(sort: Desc)])
   @@map("announcement")
@@ -299,17 +331,33 @@ model EventDefinition {
   updatedBy       String
   createdAt       DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  auditCreatedAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  auditCreatedBy  String?   @map("created_by")
+  lastChangedAt   DateTime? @map("last_changed_at") @db.Timestamptz(3)
+  lastChangedBy   String?   @map("last_changed_by")
+  changedReason   String?   @map("changed_reason")
+  audVersion      Int       @default(1) @map("aud_version")
+  checksum        String?
+  changeSignature String?   @map("change_signature")
 
   @@map("event_definition")
 }
 
 model NotificationPreference {
-  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  userId    String
-  eventKey  String
-  channel   Channel
-  enabled   Boolean
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  id              String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId          String
+  eventKey        String
+  channel         Channel
+  enabled         Boolean
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  auditCreatedAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  auditCreatedBy  String?   @map("created_by")
+  lastChangedAt   DateTime? @map("last_changed_at") @db.Timestamptz(3)
+  lastChangedBy   String?   @map("last_changed_by")
+  changedReason   String?   @map("changed_reason")
+  audVersion      Int       @default(1) @map("aud_version")
+  checksum        String?
+  changeSignature String?   @map("change_signature")
 
   @@unique([userId, eventKey, channel])
   @@map("notification_preference")
