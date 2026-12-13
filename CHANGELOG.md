@@ -1,3 +1,23 @@
+## [1.4.4](https://github.com/josepanz/konnectere-content/compare/v1.4.3...v1.4.4) (2026-12-13)
+
+### Bug Fixes
+
+* **ci:** el smoke de imagen deshabilita sms/push en vez de usar el proveedor log ([1b6aeec](https://github.com/josepanz/konnectere-content/commit/1b6aeec61901fa1a529f2137d3ccafd6f1397ce9))
+* **content:** config de produccion k8s y seed de plantillas robusto ([33bbbcc](https://github.com/josepanz/konnectere-content/commit/33bbbcccfcc0d1ce5d90e647fa822c61a859ab87))
+* **content:** el PUT de layouts exige la version (428 sin ella, 409 si cambio) ([2cbb2e9](https://github.com/josepanz/konnectere-content/commit/2cbb2e91d89ad3e5017de0d9ef6a80672c91e3cd))
+* **content:** log falla en produccion, replay de PENDING, broadcast idempotente, layouts versionados ([e9d25b3](https://github.com/josepanz/konnectere-content/commit/e9d25b384287b45006fab3d75ec1639859721685))
+* **deps:** toma bff-kit y contracts 1.8.0 de platform ([7099587](https://github.com/josepanz/konnectere-content/commit/70995878d639bdab48dc9959b67281d534ee5c58))
+
+## [1.4.4-next.1](https://github.com/josepanz/konnectere-content/compare/v1.4.3...v1.4.4-next.1) (2026-12-13)
+
+### Bug Fixes
+
+* **ci:** el smoke de imagen deshabilita sms/push en vez de usar el proveedor log ([1b6aeec](https://github.com/josepanz/konnectere-content/commit/1b6aeec61901fa1a529f2137d3ccafd6f1397ce9))
+* **content:** config de produccion k8s y seed de plantillas robusto ([33bbbcc](https://github.com/josepanz/konnectere-content/commit/33bbbcccfcc0d1ce5d90e647fa822c61a859ab87))
+* **content:** el PUT de layouts exige la version (428 sin ella, 409 si cambio) ([2cbb2e9](https://github.com/josepanz/konnectere-content/commit/2cbb2e91d89ad3e5017de0d9ef6a80672c91e3cd))
+* **content:** log falla en produccion, replay de PENDING, broadcast idempotente, layouts versionados ([e9d25b3](https://github.com/josepanz/konnectere-content/commit/e9d25b384287b45006fab3d75ec1639859721685))
+* **deps:** toma bff-kit y contracts 1.8.0 de platform ([7099587](https://github.com/josepanz/konnectere-content/commit/70995878d639bdab48dc9959b67281d534ee5c58))
+
 ## [1.4.4-beta.4](https://github.com/josepanz/konnectere-content/compare/v1.4.4-beta.3...v1.4.4-beta.4) (2026-12-13)
 
 ### Bug Fixes
