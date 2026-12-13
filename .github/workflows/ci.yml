@@ -212,7 +212,9 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
       - name: Prueba e2e del adaptador S3 contra MinIO
-        run: pnpm exec vitest run --project e2e test/e2e/minio.e2e.test.ts --no-coverage
+        run: |
+          pnpm prisma:generate
+          pnpm exec vitest run --project e2e test/e2e/minio.e2e.test.ts --no-coverage
   # Compatibilidad hacia atrás (ADR 0013): la imagen publicada anterior (`PREVIOUS_VERSION`) corre contra la base migrada
   # con el esquema NUEVO (rolling update: durante el despliegue conviven versión vieja y base nueva). Humo de health y de
   # los endpoints que ya existían (M2M, inbox, ledger, plantillas). Al publicar una versión nueva, subir PREVIOUS_VERSION.
