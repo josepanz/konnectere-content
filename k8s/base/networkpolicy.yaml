@@ -42,3 +42,10 @@ spec:
         - { port: 465, protocol: TCP }
         - { port: 587, protocol: TCP }
         - { port: 443, protocol: TCP }
+    # Auditoría: relay de cambios (/internal/data-changes) y eventos (/internal/audit-events) hacia admin-bff.
+    - to:
+        - podSelector:
+            matchExpressions:
+              - { key: app.kubernetes.io/name, operator: In, values: [konnectere-admin-bff] }
+      ports:
+        - { port: 3000, protocol: TCP }

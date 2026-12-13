@@ -90,6 +90,21 @@ Errores reales con su causa en el código. Mensajes tal como salen del proceso o
 | `/health/ready` en `503` con `email:<proveedor>`  | `HEALTH_SMTP_VERIFY=true` y el SMTP no responde. | Revisar `SMTP_HOST`, puerto, TLS y credenciales. O poner `HEALTH_SMTP_VERIFY=false`. |
 | `/health/ready` en `503` con `postgres` o `redis` | Dependencia caída.                               | Revisar la URL y la red.                                                             |
 
+## I. Auditoría de datos y eventos
+
+| Síntoma                                                                    | Causa                                                                    | Solución                                                               |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| `relation "data_audit_log" does not exist` o 500 en `/internal/data-audit` | Falta la migración `*_data_audit`                                        | `pnpm db:migrate` / revisar el Job de migración                        |
+| `/internal/data-audit` responde 404                                        | `DATA_AUDIT_ENABLED=false` (default en producción)                       | Habilitarla                                                            |
+| `/internal/data-audit` responde 401                                        | Falta `X-Api-Key` o la clave no está en `SERVICE_API_KEYS`               | Agregar `admin-bff:<sha256>`                                           |
+| Los cambios de un job quedan como `system:konnectere-content`              | Sin request no hay actor                                                 | Es lo esperado; para atribuir, `withAuditContext`                      |
+| Un 403 no genera `PERMISSION_DENIED`                                       | `AUDIT_EVENTS_ENABLED` apagado o sin `AUDIT_EVENTS_INGEST_URL`           | Revisar los avisos de arranque                                         |
+| El motivo llega con caracteres rotos (`Ã³`)                                | Los headers HTTP son latin1: `X-Change-Reason` solo admite ASCII         | Usar el campo `reason` del cuerpo (UTF-8) o evitar tildes en el header |
+| Filas de `audit_event_outbox` con `dead = true`                            | Se agotó `AUDIT_EVENTS_MAX_ATTEMPTS` contra admin-bff (401 o red)        | Corregir clave/URL y poner `dead = false, attempts = 0`                |
+| El relay no avanza                                                         | Sin URL, transacción larga abierta en el clúster o lo tiene otra réplica | Esperar; solo toma transacciones cerradas                              |
+| `verify` devuelve `LIVE_ROW_MISMATCH` o `ANCHOR_MISMATCH`                  | Fila modificada sin pasar por el trigger o filas del log borradas        | Investigar; restaurar desde backup                                     |
+| `data_audit_log es append-only`                                            | `UPDATE`/`DELETE`/`TRUNCATE` del log                                     | Esperado; purgar solo con `fn_knx_data_audit_purge`                    |
+
 ## Inconsistencias conocidas
 
 Corregidos: el proveedor `log` (ahora el arranque en production falla si un canal sólo lo tiene, salvo `ALLOW_LOG_PROVIDERS=true`; el ledger expone `simulated`), el `PENDING` huérfano (el replay lo reintenta), el broadcast de administración (acepta `Idempotency-Key` y `recipients` sale de la entrega), el upsert silencioso de layouts (exige versión) y la siembra por defecto en production (ahora `false`).

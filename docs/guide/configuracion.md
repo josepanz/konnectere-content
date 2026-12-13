@@ -40,9 +40,9 @@ Convenciones: **Req.** `sí` = obligatoria; `condicional` = obligatoria bajo la 
 
 ## 5. Clave M2M de entrada
 
-| Variable           | Tipo                          | Default | Req.                                    | Descripción                                                  | Ejemplo                                |
-| ------------------ | ----------------------------- | ------- | --------------------------------------- | ------------------------------------------------------------ | -------------------------------------- |
-| `SERVICE_API_KEYS` | `id:sha256hex[,id:sha256hex]` | vacío   | no (vacío = `/internal/*` responde 401) | Hash SHA-256 (64 hex) de cada consumidor. Hoy lo usa el CRM. | `SERVICE_API_KEYS=crm:<SHA256_HEX_64>` |
+| Variable           | Tipo                          | Default | Req.                                    | Descripción                                                                                                                         | Ejemplo                                |
+| ------------------ | ----------------------------- | ------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `SERVICE_API_KEYS` | `id:sha256hex[,id:sha256hex]` | vacío   | no (vacío = `/internal/*` responde 401) | Hash SHA-256 (64 hex) de cada consumidor. Lo usan el CRM, auth-bff y admin-bff (este último también para `/internal/data-audit/*`). | `SERVICE_API_KEYS=crm:<SHA256_HEX_64>` |
 
 Generar el hash sin dejar la clave en el historial:
 
@@ -251,3 +251,32 @@ El webhook (`POST /internal/webhooks/sms-status`) sirve a proveedores que notifi
 ### 15.7 Permisos nuevos
 
 `content:broadcasts.read|write`, `content:announcements.read|write`, `content:events.read|write`. `content:notifications.send` sigue habilitando el alta de broadcasts. Hay que otorgarlos a los roles en auth-bff.
+
+## 16. Auditoría de datos y eventos (opcional)
+
+Content participa en el ecosistema de auditoría (guía maestra: `konnectere-platform/docs/guia/guia-implementacion.md#auditoría-eventos-datos-y-logs`): auditoría de datos antes/después por trigger y el evento `PERMISSION_DENIED`. Todo es opcional: sin variables no depende de otro servicio ni deja de arrancar. Se correlaciona por `traceId` (`X-Request-Id`). La auditoría del ledger de mensajes (`contentPolicy: AUDIT`, sección 6) es otra cosa y no cambia.
+
+| Variable                                                       | Default                                           | Descripción                                                                                                                                                                                                          |
+| -------------------------------------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATA_AUDIT_ENABLED`                                           | `true` fuera de producción, `false` en producción | Registra el interceptor de contexto y monta `/internal/data-audit/*` (M2M con `SERVICE_API_KEYS`; hace falta la clave de admin-bff). **En producción hay que habilitarla** (con la migración `data_audit` aplicada). |
+| `AUDIT_SOURCE_ID`                                              | `SERVICE_NAME` o `bff`                            | Id de esta fuente en admin-bff (`content`).                                                                                                                                                                          |
+| `DATA_AUDIT_ANCHOR_INTERVAL_MS`                                | `3600000`                                         | Cada cuánto se crea el ancla global de la cadena; `0` lo desactiva. Seguro con varias réplicas.                                                                                                                      |
+| `DATA_AUDIT_RELAY_ENABLED` / `_URL` / `_API_KEY`               | `false` / vacío / vacío                           | Relay de cambios a `http://<admin-bff>/api/admin/v1/internal/data-changes`; exige URL. Clave en el Secret (hash en admin-bff con id `content`).                                                                      |
+| `DATA_AUDIT_RELAY_INTERVAL_MS` / `_BATCH_SIZE` / `_TIMEOUT_MS` | `5000` / `200` / `5000`                           | Cadencia, lote y timeout.                                                                                                                                                                                            |
+| `AUDIT_EVENTS_ENABLED` / `_INGEST_URL` / `_API_KEY`            | `false` / vacío / vacío                           | Outbox de eventos (`PERMISSION_DENIED`) a `http://<admin-bff>/api/admin/v1/internal/audit-events`; exige URL.                                                                                                        |
+| `AUDIT_EVENTS_INTERVAL_MS` / `_MAX_ATTEMPTS` / `_TIMEOUT_MS`   | `5000` / `10` / `3000`                            | Cadencia del despachador, intentos antes de `dead` y timeout.                                                                                                                                                        |
+
+Un booleano inválido hace fallar el arranque; una configuración incompleta (p. ej. relay habilitado sin URL) deja un aviso en el log y desactiva esa pieza.
+
+### 16.1 Tablas con auditoría de datos
+
+`layout`, `template`, `broadcast`, `announcement`, `event_definition` y `notification_preference`. **No** se auditan: `message` (ledger inmutable, alto volumen y con contenido cifrado), `notification`, `push_subscription` (tokens y endpoints), `known_user`, `known_device` y `announcement_view` (estado de alta frecuencia por usuario). Cada cambio queda en `data_audit_log` (append-only) con `old_data`/`new_data` (solo columnas cambiadas), actor (`user:<userId>` de la sesión, `service:<id>` en M2M), motivo (`X-Change-Reason` o campo `reason`), `traceId`, IP enmascarada y user-agent resumido.
+
+- **Convivencia con las columnas propias:** las tablas ya tenían `createdAt`, `createdBy`, `updatedAt`, `updatedBy` y `version` en camelCase. La auditoría agrega columnas **nuevas en snake_case** (`created_at`, `created_by`, `last_changed_at`, `last_changed_by`, `changed_reason`, `aud_version`, `checksum`, `change_signature`) que conviven sin tocar las propias; en `schema.prisma` las dos primeras son `auditCreatedAt` y `auditCreatedBy`. `version` (concurrencia optimista, `If-Match`) y `aud_version` son independientes.
+- **Volátiles:** `updatedAt` en todas; un cambio solo de volátiles sin actor no genera versión.
+- **Jobs sin request** (scheduler de broadcasts, purga): quedan como `system:konnectere-content` (el pool de Postgres fija `application_name`).
+- **Redacción:** no hay columnas secretas en estas tablas; el trigger igualmente oculta cualquier `*_hash`, `*secret*`, `password*` o `token*` que se agregue.
+
+### 16.2 Evento PERMISSION_DENIED
+
+Un 403 de `PermissionsGuard` emite `PERMISSION_DENIED` (`outcome: denied`, actor, recurso `METHOD /ruta`, permisos requeridos, traza, IP enmascarada, `module: content`) al outbox `audit_event_outbox`, entregado a admin-bff con `AUDIT_EVENTS_*`. Best-effort: un fallo nunca cambia la respuesta.
