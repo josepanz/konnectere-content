@@ -10,14 +10,14 @@ Referencias: [ADR 0013](https://github.com/josepanz/konnectere-platform/blob/dev
 
 ## 1. Requisitos
 
-| Herramienta | Versión | Para qué |
-|---|---|---|
-| Node.js | `>= 24` | Runtime. |
-| pnpm | `12.29.0` | **Único gestor de paquetes.** |
-| Docker Desktop | reciente | Stack local (opcional). |
-| GitHub CLI (`gh`) | autenticado | Token `read:packages` para `@josepanz/*`. |
-| `konnectere-auth-bff` | corriendo | Sesiones para `/admin`, `/notifications/me` y `/push`. |
-| `firebase-admin` | opcional | Sólo si se usa `PUSH_PROVIDERS=fcm` (ver build args). |
+| Herramienta           | Versión     | Para qué                                               |
+| --------------------- | ----------- | ------------------------------------------------------ |
+| Node.js               | `>= 24`     | Runtime.                                               |
+| pnpm                  | `12.29.0`   | **Único gestor de paquetes.**                          |
+| Docker Desktop        | reciente    | Stack local (opcional).                                |
+| GitHub CLI (`gh`)     | autenticado | Token `read:packages` para `@josepanz/*`.              |
+| `konnectere-auth-bff` | corriendo   | Sesiones para `/admin`, `/notifications/me` y `/push`. |
+| `firebase-admin`      | opcional    | Sólo si se usa `PUSH_PROVIDERS=fcm` (ver build args).  |
 
 ---
 
@@ -112,15 +112,15 @@ k8s/
 
 Crear `konnectere-content-secrets` con las claves de `k8s/base/secret.example.yaml`. Según los canales habilitados:
 
-| Clave | Cuándo |
-|---|---|
-| `DATABASE_URL`, `REDIS_URL` | Siempre. |
-| `SERVICE_API_KEYS` | Siempre (hash de cada productor, p. ej. CRM). |
-| `CONTENT_ENCRYPTION_KEYS`, `CONTENT_ENCRYPTION_ACTIVE_KEY_ID` | Si se usa `contentPolicy: AUDIT`. |
-| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` | Si `EMAIL_PROVIDERS` incluye `smtp`. |
-| `SMS_HTTP_URL`, `SMS_HTTP_HEADERS` | Si `SMS_PROVIDERS` incluye `http`. |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Si `PUSH_PROVIDERS` incluye `webpush`. |
-| `FCM_CREDENTIALS_JSON` o `FCM_CREDENTIALS_FILE` | Si `PUSH_PROVIDERS` incluye `fcm`. |
+| Clave                                                         | Cuándo                                        |
+| ------------------------------------------------------------- | --------------------------------------------- |
+| `DATABASE_URL`, `REDIS_URL`                                   | Siempre.                                      |
+| `SERVICE_API_KEYS`                                            | Siempre (hash de cada productor, p. ej. CRM). |
+| `CONTENT_ENCRYPTION_KEYS`, `CONTENT_ENCRYPTION_ACTIVE_KEY_ID` | Si se usa `contentPolicy: AUDIT`.             |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`                         | Si `EMAIL_PROVIDERS` incluye `smtp`.          |
+| `SMS_HTTP_URL`, `SMS_HTTP_HEADERS`                            | Si `SMS_PROVIDERS` incluye `http`.            |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`                       | Si `PUSH_PROVIDERS` incluye `webpush`.        |
+| `FCM_CREDENTIALS_JSON` o `FCM_CREDENTIALS_FILE`               | Si `PUSH_PROVIDERS` incluye `fcm`.            |
 
 **No commitear valores.** Los carga el responsable del entorno.
 
@@ -167,7 +167,14 @@ Para agregar un productor nuevo (por ejemplo, auth-bff para correos de reset, o 
 Cliente de ejemplo (TypeScript, sin dependencias):
 
 ```ts
-export async function sendInbox(baseUrl: string, apiKey: string, key: string, userId: string, title: string, text: string): Promise<number> {
+export async function sendInbox(
+  baseUrl: string,
+  apiKey: string,
+  key: string,
+  userId: string,
+  title: string,
+  text: string,
+): Promise<number> {
   const response = await fetch(`${baseUrl}/internal/messages`, {
     method: 'POST',
     headers: {
@@ -256,7 +263,10 @@ it('versions: lista versiones por canal y locale, de la más nueva a la más vie
     [...res.body.map((row: { version: number }) => row.version)].sort((a, b) => b - a),
   );
 
-  await api.get(`${P}/admin/templates/password-reset/versions?channel=fax`).set('Cookie', cookie(SID)).expect(400);
+  await api
+    .get(`${P}/admin/templates/password-reset/versions?channel=fax`)
+    .set('Cookie', cookie(SID))
+    .expect(400);
 });
 ```
 
