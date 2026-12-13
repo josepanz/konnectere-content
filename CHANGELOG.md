@@ -1,3 +1,9 @@
+## [1.4.3-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.4.2...v1.4.3-beta.1) (2026-12-12)
+
+### Bug Fixes
+
+* **k8s:** la NetworkPolicy permite el trafico entre servicios del ecosistema ([6e3c560](https://github.com/josepanz/konnectere-content/commit/6e3c5607fcf65429e03a95e1a92956f52ea298f1))
+
 ## [1.4.2](https://github.com/josepanz/konnectere-content/compare/v1.4.1...v1.4.2) (2026-12-12)
 
 ### Bug Fixes

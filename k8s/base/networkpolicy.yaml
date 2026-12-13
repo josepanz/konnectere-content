@@ -20,9 +20,11 @@ spec:
         - port: 8080
     # Otros servicios del ecosistema (M2M entre BFFs)
     - from:
+        # matchExpressions (no matchLabels): kustomize `labels.includeSelectors` agrega el label `name` del repo a todo
+        # `matchLabels` de la policy y el selector dejaría de abarcar a los demás servicios del ecosistema.
         - podSelector:
-            matchLabels:
-              app.kubernetes.io/part-of: konnectere
+            matchExpressions:
+              - { key: app.kubernetes.io/part-of, operator: In, values: [konnectere] }
       ports:
         - port: 3000
   egress:
