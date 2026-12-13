@@ -1,3 +1,9 @@
+## [1.4.4-beta.4](https://github.com/josepanz/konnectere-content/compare/v1.4.4-beta.3...v1.4.4-beta.4) (2026-12-13)
+
+### Bug Fixes
+
+* **deps:** toma bff-kit y contracts 1.8.0 de platform ([7099587](https://github.com/josepanz/konnectere-content/commit/70995878d639bdab48dc9959b67281d534ee5c58))
+
 ## [1.4.4-beta.3](https://github.com/josepanz/konnectere-content/compare/v1.4.4-beta.2...v1.4.4-beta.3) (2026-12-13)
 
 ### Bug Fixes
