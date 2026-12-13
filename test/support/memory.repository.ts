@@ -239,6 +239,13 @@ export class MemoryContentRepository extends ContentRepository {
   countUnread(userId: string, now?: Date) {
     return Promise.resolve(this.visible(userId, now).filter((n) => !n.readAt).length);
   }
+  listBroadcastRecipients(broadcastId: string) {
+    return Promise.resolve([
+      ...new Set(
+        this.notifications.filter((n) => n.broadcastId === broadcastId).map((n) => n.userId),
+      ),
+    ]);
+  }
   setBroadcastHidden(broadcastId: string, hidden: boolean) {
     const rows = this.notifications.filter((n) => n.broadcastId === broadcastId);
     for (const n of rows) n.hidden = hidden;
