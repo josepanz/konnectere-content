@@ -43,7 +43,7 @@ cache:
 lint:
   extends: .setup
   stage: lint
-  script: [pnpm lint, pnpm typecheck]
+  script: [pnpm format:check, pnpm lint, pnpm typecheck]
 
 # Falla ante vulnerabilidades altas o críticas (incluye devDependencies). Un advisory sin fix se ignora de forma
 # justificada: ver SECURITY.md (auditConfig.ignoreGhsas).

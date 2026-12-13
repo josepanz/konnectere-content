@@ -14,10 +14,12 @@ export interface LayoutRecord {
   primaryColor: string;
   backgroundColor: string;
   textColor: string;
+  /** Concurrencia optimista: se incrementa en cada actualización. */
+  version: number;
   createdAt: Date;
   updatedAt: Date;
 }
-export type LayoutInput = Omit<LayoutRecord, 'id' | 'createdAt' | 'updatedAt'>;
+export type LayoutInput = Omit<LayoutRecord, 'id' | 'version' | 'createdAt' | 'updatedAt'>;
 
 export interface TemplateRecord {
   id: string;
@@ -149,9 +151,17 @@ export abstract class ContentRepository {
   abstract listLayouts(): Promise<LayoutRecord[]>;
   abstract findLayoutByBrand(brandId: string): Promise<LayoutRecord | null>;
   abstract findLayout(id: string): Promise<LayoutRecord | null>;
-  /** Crea o actualiza el layout de una marca (`brandId` único). */
-  abstract upsertLayout(input: LayoutInput): Promise<LayoutRecord>;
-  abstract updateLayout(id: string, patch: Partial<LayoutInput>): Promise<LayoutRecord | null>;
+  /** Crea el layout de una marca; `null` si esa marca ya tiene uno (`brandId` único). */
+  abstract createLayout(input: LayoutInput): Promise<LayoutRecord | null>;
+  /**
+   * Actualiza e incrementa `version`. Con `expectedVersion`, `'conflict'` si el registro cambió;
+   * `null` si no existe.
+   */
+  abstract updateLayout(
+    id: string,
+    patch: Partial<LayoutInput>,
+    expectedVersion?: number,
+  ): Promise<LayoutRecord | 'conflict' | null>;
   abstract deleteLayout(id: string): Promise<boolean>;
 
   abstract listTemplates(filter: { key?: string; channel?: ChannelKey }): Promise<TemplateRecord[]>;

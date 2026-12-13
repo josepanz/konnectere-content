@@ -99,12 +99,12 @@ export class InternalController {
   ): Promise<BroadcastResult> {
     const input = parseOrBadRequest(broadcastSchema, body);
     const request = broadcastToRequest(input);
-    const { result, created } = await this.messages.send(
+    const sent = await this.messages.send(
       request,
       idempotencyKeyFrom(headers),
       callerFrom(service, headers),
     );
-    res.status(created ? 201 : 200);
-    return { ...result, recipients: (await this.messages.resolveUsers(request)).length };
+    res.status(sent.created ? 201 : 200);
+    return { ...sent.result, recipients: await this.messages.recipientsOf(request, sent) };
   }
 }

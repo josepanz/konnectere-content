@@ -523,12 +523,53 @@ describe('API admin (permisos)', () => {
     const created = await as(t, 'post', '/admin/layouts', SID_ADMIN, body);
     expect(created.status).toBe(201);
     expect(created.body).toMatchObject({ brandId: 'acme', backgroundColor: '#f4f4f5' });
-    const replaced = await as(t, 'post', '/admin/layouts', SID_ADMIN, { ...body, name: 'Acme 2' });
-    expect(replaced.body.name).toBe('Acme 2');
+    expect(created.body.version).toBe(1);
+    // reemplazar el layout existente sin versión ya no pisa en silencio: 428
+    const noVersion = await as(t, 'post', '/admin/layouts', SID_ADMIN, { ...body, name: 'Acme 2' });
+    expect(noVersion.status).toBe(428);
+    const stale = await as(t, 'post', '/admin/layouts', SID_ADMIN, {
+      ...body,
+      name: 'Acme 2',
+      version: 9,
+    });
+    expect(stale.status).toBe(409);
+    expect(
+      ((await as(t, 'get', '/admin/layouts', SID_ADMIN)).body as { name: string }[]).some(
+        (l) => l.name === 'Acme',
+      ),
+    ).toBe(true);
+    const replaced = await api(t)
+      .post(`${P}/admin/layouts`)
+      .set('Cookie', cookie(SID_ADMIN))
+      .set('X-CSRF-Token', CSRF)
+      .set('If-Match', '"1"')
+      .send({ ...body, name: 'Acme 2' });
+    expect(replaced.status).toBe(201);
+    expect(replaced.body).toMatchObject({ name: 'Acme 2', version: 2 });
     expect((await as(t, 'get', '/admin/layouts', SID_ADMIN)).body).toHaveLength(2); // default + acme
     const id = created.body.id as string;
-    const put = await as(t, 'put', `/admin/layouts/${id}`, SID_ADMIN, { footerHtml: 'pie' });
-    expect(put.body.footerHtml).toBe('pie');
+    // PUT sin versión: 428 y no modifica nada
+    const noVersionPut = await as(t, 'put', `/admin/layouts/${id}`, SID_ADMIN, {
+      footerHtml: 'pie',
+    });
+    expect(noVersionPut.status).toBe(428);
+    const put = await as(t, 'put', `/admin/layouts/${id}`, SID_ADMIN, {
+      footerHtml: 'pie',
+      version: 2,
+    });
+    expect(put.body).toMatchObject({ footerHtml: 'pie', version: 3 });
+    const headerPut = await api(t)
+      .put(`${P}/admin/layouts/${id}`)
+      .set('Cookie', cookie(SID_ADMIN))
+      .set('X-CSRF-Token', CSRF)
+      .set('If-Match', '"3"')
+      .send({ footerHtml: 'pie 2' });
+    expect(headerPut.status).toBe(200);
+    expect(headerPut.body.version).toBe(4);
+    expect(
+      (await as(t, 'put', `/admin/layouts/${id}`, SID_ADMIN, { footerHtml: 'z', version: 1 }))
+        .status,
+    ).toBe(409);
     const badColor = await as(t, 'post', '/admin/layouts', SID_ADMIN, {
       ...body,
       primaryColor: 'rojo',
@@ -536,7 +577,9 @@ describe('API admin (permisos)', () => {
     expect(badColor.status).toBe(400);
     expect((await as(t, 'delete', `/admin/layouts/${id}`, SID_ADMIN)).status).toBe(204);
     expect((await as(t, 'delete', `/admin/layouts/${id}`, SID_ADMIN)).status).toBe(404);
-    expect((await as(t, 'put', `/admin/layouts/${id}`, SID_ADMIN, { name: 'x' })).status).toBe(404);
+    expect(
+      (await as(t, 'put', `/admin/layouts/${id}`, SID_ADMIN, { name: 'x', version: 1 })).status,
+    ).toBe(404);
   });
   it('ledger: filtros, cursor y contenido descifrado sólo con read-content', async () => {
     const t = await boot();
@@ -611,6 +654,33 @@ describe('API admin (permisos)', () => {
     expect(
       (await as(t, 'post', '/admin/notifications/broadcast', SID_ADMIN, { title: 'x' })).status,
     ).toBe(400);
+  });
+  it('broadcast manual idempotente con Idempotency-Key del cliente', async () => {
+    const t = await boot();
+    const post = (key?: string) => {
+      const req = api(t)
+        .post(`${P}/admin/notifications/broadcast`)
+        .set('Cookie', cookie(SID_ADMIN))
+        .set('X-CSRF-Token', CSRF);
+      if (key) req.set('Idempotency-Key', key);
+      return req.send({ title: 'Aviso', body: 'Cuerpo', userIds: ['u1', 'u2'] });
+    };
+    const first = await post('bcast-key-0001');
+    const second = await post('bcast-key-0001');
+    expect(second.body.id).toBe(first.body.id);
+    expect(second.body.replayed).toBe(true);
+    expect(second.body.recipients).toBe(2);
+    expect(t.repo.notifications).toHaveLength(2); // no se duplicó
+    expect(t.repo.messages).toHaveLength(1);
+    await post(); // sin clave: cada envío es nuevo
+    expect(t.repo.messages).toHaveLength(2);
+    const bad = await api(t)
+      .post(`${P}/admin/notifications/broadcast`)
+      .set('Cookie', cookie(SID_ADMIN))
+      .set('X-CSRF-Token', CSRF)
+      .set('Idempotency-Key', 'x')
+      .send({ title: 'A', body: 'B', userIds: ['u'] });
+    expect(bad.status).toBe(400);
   });
 });
 

@@ -121,6 +121,8 @@ export interface MessageResult {
   channel: string;
   status: string;
   provider: string | null;
+  /** `true` si lo atendió el proveedor `log`: quedó en el ledger pero no salió a nadie. */
+  simulated: boolean;
   idempotencyKey: string;
   error: string | null;
   /** `true` si la respuesta repite un envío anterior con la misma `Idempotency-Key`. */

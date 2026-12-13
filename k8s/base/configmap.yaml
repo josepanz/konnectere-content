@@ -16,9 +16,15 @@ data:
   EMAIL_FROM: Konnectere <no-reply@example.test>
   SMTP_HOST: smtp.example.test
   SMTP_PORT: '587'
-  SMS_PROVIDERS: log
-  PUSH_PROVIDERS: webpush
+  # Canales sin proveedor real configurado: vacíos = deshabilitados. En production `log` falla al arrancar
+  # (ver ALLOW_LOG_PROVIDERS). Para habilitarlos: SMS_PROVIDERS=http (+ SMS_HTTP_URL en el Secret o aquí),
+  # PUSH_PROVIDERS=webpush (+ VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY en el Secret) y, opcional, fcm.
+  SMS_PROVIDERS: ''
+  PUSH_PROVIDERS: ''
   VAPID_SUBJECT: mailto:admin@example.test
+  # Siembra idempotente al arrancar (layout y plantillas por defecto: welcome, password-reset, generic-notice).
+  # No pisa ediciones ni recrea plantillas ya existentes/desactivadas. auth-bff necesita `password-reset` (422 sin ella).
+  SEED_DEFAULT_TEMPLATES: 'true'
   CONTENT_AUDIT_RETENTION_DAYS: '30'
   NOTIFICATION_READ_RETENTION_DAYS: '90'
   PURGE_CRON: 0 3 * * *

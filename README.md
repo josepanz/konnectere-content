@@ -16,6 +16,8 @@ NestJS 12 · Node 24 · TypeScript 7 · Prisma 7 (Postgres) · nodemailer · web
 Prefijo global: `/api/content/v1` · puerto `3004` · errores `application/problem+json` · correlación `X-Request-Id`.
 Decisión de diseño: [ADR 0010](https://github.com/josepanz/konnectere-platform/blob/develop/docs/adr/0010-servicio-de-contenido-y-notificaciones.md).
 
+> **Guía técnica completa** (endpoints, configuración, implementación, diagramas y troubleshooting): [`docs/guide/README.md`](./docs/guide/README.md).
+
 ## Diagrama
 
 ```mermaid
@@ -52,7 +54,8 @@ pasa al siguiente (fallback). El ledger guarda qué provider entregó.
 | `inbox` | Centro de notificaciones (siempre activo): persiste y emite por SSE                                                                              |
 
 Resultados del ledger: `PENDING` (en curso), `ACCEPTED`, `REJECTED` (definitivo), `UNAVAILABLE` (transitorio; el mismo
-`Idempotency-Key` reintenta la entrega sobre el mismo registro).
+`Idempotency-Key` reintenta la entrega sobre el mismo registro; también un `PENDING` más viejo que
+`MESSAGE_PENDING_RETRY_SECONDS`). `simulated: true` = lo atendió el proveedor `log` (no salió a nadie).
 
 ### Agregar un provider
 
@@ -103,7 +106,7 @@ El stream cierra al vencer la sesión y limita las conexiones por usuario (`SSE_
 | `POST /internal/notifications/broadcast` | `{ title, body, category?, severity?, link?, data?, userIds \| permission }` (un `inbox` con ledger)                                                                                    |
 
 Cabeceras: `Idempotency-Key` (**obligatoria**, 8-128 caracteres), `X-Source-Service`, `X-User-Reference`, `X-Request-Id`.
-Respuesta `{ id, channel, status, provider, idempotencyKey, error, replayed, createdAt, updatedAt }`: **201** al crear,
+Respuesta `{ id, channel, status, provider, simulated, idempotencyKey, error, replayed, createdAt, updatedAt }`: **201** al crear,
 **200** al repetir (mismo contenido), **409** si la clave se reutiliza con contenido distinto. La clave es única **por
 servicio llamador** (la identidad sale de la API key, no de `X-Source-Service`, que sólo etiqueta).
 El broadcast (interno y admin) responde además `recipients` (cantidad de usuarios resueltos). `reference` en `GET /admin/messages` filtra por `X-User-Reference` (con índice).
@@ -144,18 +147,18 @@ largos (`k8s/base/ingress.yaml`).
 
 Ver `.env.template` (copiar a `.env`).
 
-| Grupo                  | Variables                                                                                                                                                                                |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Servidor               | `NODE_ENV`, `PORT` (3004), `LOG_LEVEL`, `TRUST_PROXY`, `SWAGGER_ENABLED`                                                                                                                 |
-| Datos                  | `DATABASE_URL`                                                                                                                                                                           |
-| Sesión                 | `SESSION_STRATEGY` (`redis`\|`jwt`), `REDIS_URL`, `SESSION_JWT_KEYS`, `SESSION_JWT_ACTIVE_KID`, `SESSION_JWT_MAX_BYTES` (deben coincidir con auth-bff)                                   |
-| M2M                    | `SERVICE_API_KEYS` (`id:sha256hex,...`)                                                                                                                                                  |
-| Auditoría              | `CONTENT_ENCRYPTION_KEYS` (`keyId:base64-32B,...`), `CONTENT_ENCRYPTION_ACTIVE_KEY_ID`, `CONTENT_AUDIT_RETENTION_DAYS` (30)                                                              |
-| Notificaciones y purga | `NOTIFICATION_READ_RETENTION_DAYS` (90), `PURGE_ENABLED`, `PURGE_CRON` (`0 3 * * *`), `SSE_MAX_CONNECTIONS_PER_USER` (5), `DEFAULT_LOCALE`, `DEFAULT_BRAND_ID`, `SEED_DEFAULT_TEMPLATES` |
-| Rate limit             | `RATE_LIMIT_TTL_SECONDS`, `RATE_LIMIT_MAX` (por IP; la API interna no se limita)                                                                                                         |
-| Email                  | `EMAIL_PROVIDERS`, `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `HEALTH_SMTP_VERIFY`                                                                 |
-| SMS                    | `SMS_PROVIDERS`, `SMS_HTTP_URL`, `SMS_HTTP_METHOD`, `SMS_HTTP_HEADERS`, `SMS_HTTP_BODY_TEMPLATE`, `SMS_HTTP_ID_PATH`, `SMS_HTTP_TIMEOUT_MS`                                              |
-| Push                   | `PUSH_PROVIDERS`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `FCM_CREDENTIALS_JSON`, `FCM_CREDENTIALS_FILE`                                                               |
+| Grupo                  | Variables                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Servidor               | `NODE_ENV`, `PORT` (3004), `LOG_LEVEL`, `TRUST_PROXY`, `SWAGGER_ENABLED`                                                                                                                                                                                                                                                                                     |
+| Datos                  | `DATABASE_URL`                                                                                                                                                                                                                                                                                                                                               |
+| Sesión                 | `SESSION_STRATEGY` (`redis`\|`jwt`), `REDIS_URL`, `SESSION_JWT_KEYS`, `SESSION_JWT_ACTIVE_KID`, `SESSION_JWT_MAX_BYTES` (deben coincidir con auth-bff)                                                                                                                                                                                                       |
+| M2M                    | `SERVICE_API_KEYS` (`id:sha256hex,...`)                                                                                                                                                                                                                                                                                                                      |
+| Auditoría              | `CONTENT_ENCRYPTION_KEYS` (`keyId:base64-32B,...`), `CONTENT_ENCRYPTION_ACTIVE_KEY_ID`, `CONTENT_AUDIT_RETENTION_DAYS` (30)                                                                                                                                                                                                                                  |
+| Notificaciones y purga | `NOTIFICATION_READ_RETENTION_DAYS` (90), `PURGE_ENABLED`, `PURGE_CRON` (`0 3 * * *`), `SSE_MAX_CONNECTIONS_PER_USER` (5), `DEFAULT_LOCALE`, `DEFAULT_BRAND_ID`, `SEED_DEFAULT_TEMPLATES` (`true` en dev/test, `false` en production), `MESSAGE_PENDING_RETRY_SECONDS` (120), `ALLOW_LOG_PROVIDERS` (false; en production un canal sólo con `log` no arranca) |
+| Rate limit             | `RATE_LIMIT_TTL_SECONDS`, `RATE_LIMIT_MAX` (por IP; la API interna no se limita)                                                                                                                                                                                                                                                                             |
+| Email                  | `EMAIL_PROVIDERS`, `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `HEALTH_SMTP_VERIFY`                                                                                                                                                                                                                                     |
+| SMS                    | `SMS_PROVIDERS`, `SMS_HTTP_URL`, `SMS_HTTP_METHOD`, `SMS_HTTP_HEADERS`, `SMS_HTTP_BODY_TEMPLATE`, `SMS_HTTP_ID_PATH`, `SMS_HTTP_TIMEOUT_MS`                                                                                                                                                                                                                  |
+| Push                   | `PUSH_PROVIDERS`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `FCM_CREDENTIALS_JSON`, `FCM_CREDENTIALS_FILE`                                                                                                                                                                                                                                   |
 
 Generar una API key y su hash: `KEY=$(openssl rand -hex 32); printf '%s' "$KEY" | sha256sum` (el llamador envía `KEY`;
 el servicio sólo guarda el hash). Claves de cifrado y de sesión: `openssl rand -base64 32`. VAPID: `pnpm exec web-push generate-vapid-keys`.

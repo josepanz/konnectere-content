@@ -88,21 +88,27 @@ export class PrismaContentRepository extends ContentRepository implements OnModu
   findLayout(id: string): Promise<LayoutRecord | null> {
     return this.prisma.layout.findUnique({ where: { id } });
   }
-  upsertLayout(input: LayoutInput): Promise<LayoutRecord> {
-    return this.prisma.layout.upsert({
-      where: { brandId: input.brandId },
-      create: input,
-      update: input,
-    });
-  }
-  async updateLayout(id: string, patch: Partial<LayoutInput>): Promise<LayoutRecord | null> {
+  async createLayout(input: LayoutInput): Promise<LayoutRecord | null> {
     try {
-      return await this.prisma.layout.update({ where: { id }, data: patch });
+      return await this.prisma.layout.create({ data: input });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025')
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
         return null;
       throw error;
     }
+  }
+  async updateLayout(
+    id: string,
+    patch: Partial<LayoutInput>,
+    expectedVersion?: number,
+  ): Promise<LayoutRecord | 'conflict' | null> {
+    const { count } = await this.prisma.layout.updateMany({
+      where: { id, ...(expectedVersion !== undefined ? { version: expectedVersion } : {}) },
+      data: { ...patch, version: { increment: 1 } },
+    });
+    const current = await this.prisma.layout.findUnique({ where: { id } });
+    if (count === 0) return current ? 'conflict' : null;
+    return current;
   }
   async deleteLayout(id: string): Promise<boolean> {
     const { count } = await this.prisma.layout.deleteMany({ where: { id } });

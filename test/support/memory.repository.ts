@@ -60,25 +60,26 @@ export class MemoryContentRepository extends ContentRepository {
   findLayout(id: string) {
     return Promise.resolve(this.layouts.find((l) => l.id === id) ?? null);
   }
-  upsertLayout(input: LayoutInput) {
-    const existing = this.layouts.find((l) => l.brandId === input.brandId);
-    if (existing) {
-      Object.assign(existing, input, { updatedAt: this.now() });
-      return Promise.resolve(existing);
-    }
+  createLayout(input: LayoutInput) {
+    if (this.layouts.some((l) => l.brandId === input.brandId)) return Promise.resolve(null);
     const record: LayoutRecord = {
       ...input,
       id: randomUUID(),
+      version: 1,
       createdAt: this.now(),
       updatedAt: this.now(),
     };
     this.layouts.push(record);
     return Promise.resolve(record);
   }
-  updateLayout(id: string, patch: Partial<LayoutInput>) {
+  updateLayout(id: string, patch: Partial<LayoutInput>, expectedVersion?: number) {
     const found = this.layouts.find((l) => l.id === id);
-    if (found) Object.assign(found, patch, { updatedAt: this.now() });
-    return Promise.resolve(found ?? null);
+    if (!found) return Promise.resolve(null);
+    if (expectedVersion !== undefined && found.version !== expectedVersion) {
+      return Promise.resolve('conflict' as const);
+    }
+    Object.assign(found, patch, { updatedAt: this.now(), version: found.version + 1 });
+    return Promise.resolve(found);
   }
   deleteLayout(id: string) {
     const before = this.layouts.length;
