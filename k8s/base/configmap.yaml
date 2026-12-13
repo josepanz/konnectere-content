@@ -59,3 +59,15 @@ data:
   SMS_STATUS_POLL_ENABLED: 'true'
   SMS_STATUS_POLL_CRON: '*/2 * * * *'
   SMS_STATUS_MAX_AGE_HOURS: '48'
+  # ---- Auditoría de datos y eventos (opcional, ver docs/guide/configuracion.md sección 16) ----
+  # Con la migración aplicada, DATA_AUDIT_ENABLED=true monta /internal/data-audit/* (M2M con la clave de admin-bff en
+  # SERVICE_API_KEYS del Secret). En production arranca apagada si no se define.
+  DATA_AUDIT_ENABLED: 'true'
+  AUDIT_SOURCE_ID: content
+  DATA_AUDIT_ANCHOR_INTERVAL_MS: '3600000'
+  # Relay de cambios y eventos (PERMISSION_DENIED) hacia admin-bff; cada uno exige su clave en el Secret
+  # (DATA_AUDIT_RELAY_API_KEY, AUDIT_EVENTS_API_KEY; id `content` en SERVICE_API_KEYS de admin-bff).
+  DATA_AUDIT_RELAY_ENABLED: 'true'
+  DATA_AUDIT_RELAY_URL: http://konnectere-admin-bff/api/admin/v1/internal/data-changes
+  AUDIT_EVENTS_ENABLED: 'true'
+  AUDIT_EVENTS_INGEST_URL: http://konnectere-admin-bff/api/admin/v1/internal/audit-events

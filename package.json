@@ -1,6 +1,6 @@
 {
   "name": "konnectere-content",
-  "version": "1.6.0",
+  "version": "1.7.0-next.1",
   "private": true,
   "description": "konnectere: servicio de comunicaciones (email, SMS, push) y centro de notificaciones",
   "license": "MIT",
@@ -24,7 +24,7 @@
     "typecheck": "prisma generate && tsc -p tsconfig.json --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run --coverage --maxWorkers=2",
+    "test": "vitest run --coverage --maxWorkers=2 --project unit --project e2e",
     "test:unit": "vitest run --project unit --maxWorkers=2",
     "test:integration": "vitest run --project integration --maxWorkers=2",
     "test:e2e": "vitest run --project e2e --maxWorkers=2",
@@ -33,8 +33,8 @@
     "prepare": "husky"
   },
   "dependencies": {
-    "@konnectere/bff-kit": "npm:@josepanz/konnectere-bff-kit@^1.8.0",
-    "@konnectere/contracts": "npm:@josepanz/konnectere-contracts@^1.8.0",
+    "@konnectere/bff-kit": "npm:@josepanz/konnectere-bff-kit@^1.11.0",
+    "@konnectere/contracts": "npm:@josepanz/konnectere-contracts@^1.11.0",
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.6.3",
     "@nestjs/platform-express": "12.6.3",

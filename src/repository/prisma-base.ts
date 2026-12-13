@@ -1,5 +1,6 @@
 import { type OnModuleDestroy } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { auditPrisma } from '@konnectere/bff-kit';
 import { PrismaClient } from '../generated/prisma/client.js';
 import { ContentRepository } from './content.repository.js';
 
@@ -10,7 +11,16 @@ export abstract class PrismaBase extends ContentRepository implements OnModuleDe
 
   constructor(databaseUrl: string) {
     super();
-    this.prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
+    // `auditPrisma`: las escrituras y `$transaction` toman el contexto de la request (actor, motivo, traza) para el
+    // trigger de auditoría de datos. Los jobs (sin request) quedan como `system:<application_name>`.
+    this.prisma = auditPrisma(
+      new PrismaClient({
+        adapter: new PrismaPg({
+          connectionString: databaseUrl,
+          application_name: 'konnectere-content',
+        }),
+      }),
+    );
   }
 
   async onModuleDestroy(): Promise<void> {

@@ -189,11 +189,11 @@ importers:
   .:
     dependencies:
       '@konnectere/bff-kit':
-        specifier: npm:@josepanz/konnectere-bff-kit@^1.8.0
-        version: '@josepanz/konnectere-bff-kit@1.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)'
+        specifier: npm:@josepanz/konnectere-bff-kit@^1.11.0
+        version: '@josepanz/konnectere-bff-kit@1.11.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)'
       '@konnectere/contracts':
-        specifier: npm:@josepanz/konnectere-contracts@^1.8.0
-        version: '@josepanz/konnectere-contracts@1.8.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))'
+        specifier: npm:@josepanz/konnectere-contracts@^1.11.0
+        version: '@josepanz/konnectere-contracts@1.11.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))'
       '@nestjs/common':
         specifier: 12.6.3
         version: 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
@@ -691,8 +691,9 @@ packages:
   '@isaacs/nonrecursive-glob-match@1.1.0':
     resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
 
-  '@josepanz/konnectere-bff-kit@1.8.0':
-    resolution: {integrity: sha512-tMl6XxiSVnoKjL95XcPm9z3DkdT4r+hDurlbWDs3JO/BMW/K4YRtfUHYsxmSp2+MXfhS8oD5K09kCoMS6FHDDQ==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-bff-kit/1.8.0/d0d0719e909a4d62e8c0edb96309754177aa2135}
+  '@josepanz/konnectere-bff-kit@1.11.0':
+    resolution: {integrity: sha512-vkkEJzx4ZR8LnxTMRoKCIuO/kPMowo5A0bxS8LtQ0g3z+xU063v+UbK3UF9dpD2BARAHOjOwI+pPDMznIcF2EA==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-bff-kit/1.11.0/cae45a7f1489c7d0bbd5411435266b6dc4372ace}
+    hasBin: true
     peerDependencies:
       '@nestjs/common': ^12.6.0
       '@nestjs/core': ^12.6.0
@@ -702,8 +703,8 @@ packages:
   '@josepanz/konnectere-commitlint-config@1.5.0':
     resolution: {integrity: sha512-3kYVAFQsOkT9GU3106i3KMqAskIYrTDqK3u8fkl9Csic16PLP4BKJZukQim3vTawRvq0hi6eQNC9Wy3hSUA50A==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-commitlint-config/1.5.0/38cb1ec75770c667152e8d55872ec4406e2f2950}
 
-  '@josepanz/konnectere-contracts@1.8.0':
-    resolution: {integrity: sha512-SRJyKnG4OuNsOiyELb6+iT3d1QjNQ3R7i6LdALSIRQN/9VU2IKBuLdOFs04l7irQ+aBGnihH+YoIKCTtNRTh0w==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-contracts/1.8.0/917595aac45dd346d054d20a5210f99a5bca7707}
+  '@josepanz/konnectere-contracts@1.11.0':
+    resolution: {integrity: sha512-NDJ5Lh2DEFuhoEie4y/PDYdG8qhHag02GP8N1KVm9lMLsdvIbgJMU2Ohq4QGqOs1SNujDvtsdSNGlfk3jDuAeg==, tarball: https://npm.pkg.github.com/download/@josepanz/konnectere-contracts/1.11.0/54357b997ed9fa1063d9a8d608b2a67c78bebc67}
     peerDependencies:
       react-router: ^8.5.0
 
@@ -5109,9 +5110,9 @@ snapshots:
 
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
-  '@josepanz/konnectere-bff-kit@1.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)':
+  '@josepanz/konnectere-bff-kit@1.11.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)':
     dependencies:
-      '@josepanz/konnectere-contracts': 1.8.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+      '@josepanz/konnectere-contracts': 1.11.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       '@nestjs/common': 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
       '@nestjs/core': 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/platform-express@12.6.3)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       ioredis: 6.1.1(supports-color@8.1.1)
@@ -5126,7 +5127,7 @@ snapshots:
     dependencies:
       '@commitlint/config-conventional': 21.3.0
 
-  '@josepanz/konnectere-contracts@1.8.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
+  '@josepanz/konnectere-contracts@1.11.0(react-router@8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
     dependencies:
       react-router: 8.5.4(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       zod: 4.6.7
