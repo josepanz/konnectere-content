@@ -1,3 +1,9 @@
+## [1.4.4-beta.3](https://github.com/josepanz/konnectere-content/compare/v1.4.4-beta.2...v1.4.4-beta.3) (2026-12-13)
+
+### Bug Fixes
+
+* **content:** el PUT de layouts exige la version (428 sin ella, 409 si cambio) ([2cbb2e9](https://github.com/josepanz/konnectere-content/commit/2cbb2e91d89ad3e5017de0d9ef6a80672c91e3cd))
+
 ## [1.4.4-beta.2](https://github.com/josepanz/konnectere-content/compare/v1.4.4-beta.1...v1.4.4-beta.2) (2026-12-13)
 
 ### Bug Fixes
