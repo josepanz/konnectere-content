@@ -2,9 +2,16 @@ import { Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { maskRecipient } from '../common/crypto.js';
 import type { AppConfig } from '../config/app-config.js';
-import { type DeliveryResult, errorReason, type SmsMessage, type SmsProvider } from './types.js';
+import {
+  type DeliveryResult,
+  errorReason,
+  type SmsDeliveryStatus,
+  type SmsMessage,
+  type SmsProvider,
+} from './types.js';
 
 type HttpSmsConfig = AppConfig['sms']['http'];
+type HttpSmsStatusConfig = AppConfig['messaging']['smsStatus']['http'];
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
 /** Sustituye `{to}`/`{text}` dentro de los strings del JSON (los valores nunca rompen la estructura). */
@@ -34,13 +41,54 @@ export function readPath(value: unknown, path: string): unknown {
  * SMS por un endpoint HTTP genérico: URL, método, headers y plantilla JSON de body configurables
  * (`SMS_HTTP_*`). 2xx = aceptado; 4xx (salvo 408/429) = rechazado; el resto = no disponible.
  */
+/** Clasifica el valor de estado del proveedor; lo que no es entregado ni fallido se considera pendiente. */
+export function classifySmsStatus(
+  value: unknown,
+  config: Pick<HttpSmsStatusConfig, 'delivered' | 'failed'>,
+): SmsDeliveryStatus {
+  if (typeof value !== 'string' && typeof value !== 'number') return 'unknown';
+  const text = String(value);
+  if (config.delivered.includes(text)) return 'delivered';
+  if (config.failed.includes(text)) return 'failed';
+  return 'pending';
+}
+
 export class HttpSmsProvider implements SmsProvider {
   readonly id = 'http';
 
   constructor(
     private readonly config: HttpSmsConfig,
     private readonly fetchImpl: FetchLike = (url, init) => fetch(url, init),
+    private readonly statusConfig: HttpSmsStatusConfig = {
+      path: 'status',
+      delivered: [],
+      failed: [],
+    },
   ) {}
+
+  /**
+   * Consulta de estado (`SMS_HTTP_STATUS_URL` con `{id}`); `SMS_HTTP_STATUS_PATH` ubica el valor en la respuesta y
+   * `SMS_HTTP_STATUS_DELIVERED` / `_FAILED` lo clasifican. Sin URL configurada devuelve `unknown`.
+   */
+  async status(providerMessageId: string): Promise<SmsDeliveryStatus> {
+    const template = this.statusConfig.url;
+    if (!template) return 'unknown';
+    try {
+      const response = await this.fetchImpl(
+        template.replaceAll('{id}', encodeURIComponent(providerMessageId)),
+        {
+          method: 'GET',
+          headers: this.config.headers,
+          signal: AbortSignal.timeout(this.config.timeoutMs),
+        },
+      );
+      if (!response.ok) return 'unknown';
+      const value = readPath(await response.json().catch(() => undefined), this.statusConfig.path);
+      return classifySmsStatus(value, this.statusConfig);
+    } catch {
+      return 'unknown';
+    }
+  }
 
   async send(message: SmsMessage): Promise<DeliveryResult> {
     if (!this.config.url) return { outcome: 'unavailable', reason: 'SMS_HTTP_URL no configurada' };

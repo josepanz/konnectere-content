@@ -18,13 +18,12 @@ import { CsrfGuard, CurrentSession, SessionGuard, type StoredSession } from '@ko
 import {
   NOTIFICATION_HEARTBEAT_MS,
   NOTIFICATION_STREAM_EVENTS,
-  type NotificationPage,
   type UnreadCount,
 } from '@konnectere/contracts';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { parseOrBadRequest } from '../common/zod.js';
-import { NotificationService } from './notification.service.js';
+import { type NotificationPageDto, NotificationService } from './notification.service.js';
 import { PresenceService } from './presence.service.js';
 import { StreamHub } from './stream.hub.js';
 
@@ -51,7 +50,7 @@ export class MeNotificationsController {
   async list(
     @CurrentSession() session: StoredSession,
     @Query() query: unknown,
-  ): Promise<NotificationPage> {
+  ): Promise<NotificationPageDto> {
     await this.presence.touch(session);
     return this.notifications.list(session.userId, parseOrBadRequest(listQuery, query));
   }

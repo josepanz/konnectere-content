@@ -6,6 +6,7 @@ import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/bootstrap.js';
+import { MemoryMessagingRepository } from '../support/memory.messaging.js';
 import { MemoryContentRepository } from '../support/memory.repository.js';
 import { API_KEY, OTHER_API_KEY, testEnv } from '../support/env.js';
 import {
@@ -813,6 +814,7 @@ describe('estrategia jwt sin Redis', () => {
           }),
           redis: fakeRedis([]),
           repository: new MemoryContentRepository(),
+          messagingRepository: new MemoryMessagingRepository(),
         }),
       ],
     }).compile();

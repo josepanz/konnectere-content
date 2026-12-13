@@ -170,3 +170,84 @@ Una entrega que falla con todos los proveedores queda `UNAVAILABLE` (reintentabl
 | `WITH_FCM`     | `false`   | Incluye `firebase-admin` (dependencia opcional, cientos de MB). Sin esto, `PUSH_PROVIDERS=fcm` falla al primer envío. Imagen de ejemplo: `docker build --build-arg WITH_FCM=true`. |
 
 Token para dependencias privadas: `NPM_TOKEN` como secret de build. No queda en la imagen.
+
+## 15. Mensajería avanzada
+
+Variables validadas en `src/config/messaging-config.ts` (mismo mecanismo y mismo mensaje `Configuración inválida:`). Todas son opcionales con default.
+
+### 15.1 Segmentación y destinatarios
+
+| Variable                    | Tipo                | Default                                           | Descripción                                                                                                                                          |
+| --------------------------- | ------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RECIPIENT_RESOLVER`        | `claims` \| `http`  | `claims`                                          | Adaptador del puerto de resolución por jerarquía (ver [implementacion.md §7](./implementacion.md#7-decisiones-de-diseño-de-la-mensajería-avanzada)). |
+| `RECIPIENT_HTTP_URL`        | URL                 | —                                                 | Obligatoria con `http`: endpoint que recibe `POST {type, selectors}` y responde `{userIds:[…]}`.                                                     |
+| `RECIPIENT_HTTP_HEADERS`    | JSON objeto         | `{}`                                              | Cabeceras del directorio (típicamente un token). **Secreto**.                                                                                        |
+| `RECIPIENT_HTTP_TIMEOUT_MS` | int                 | `5000`                                            | Timeout de la consulta.                                                                                                                              |
+| `RECIPIENT_MAX`             | int                 | `100000`                                          | Tope de destinatarios de un broadcast; por encima el envío queda `FAILED` (`RECIPIENT_MAX`).                                                         |
+| `BROADCAST_CSV_MAX_ROWS`    | int                 | `5000`                                            | Filas máximas del CSV de destinatarios y selectores máximos de un destino. Más filas: **413**.                                                       |
+| `BROADCAST_CSV_COLUMNS`     | `lógico=cabecera,…` | `user=userId,tenant=tenant,group=group,unit=unit` | Nombres de columna del CSV (insensible a mayúsculas). Ej.: `user=email,unit=sucursal`.                                                               |
+| `ACTION_URL_ALLOWED_HOSTS`  | lista               | vacío                                             | Hosts `https` admitidos en `link`/`actionUrl`. Vacío = sólo rutas relativas (`/ruta`).                                                               |
+
+### 15.2 Programación
+
+| Variable                      | Tipo    | Default     | Descripción                                                                                                                    |
+| ----------------------------- | ------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `BROADCAST_SCHEDULER_ENABLED` | boolean | `true`      | Registra el cron que publica los broadcasts vencidos. Apagarlo en réplicas que no deban procesarlos.                           |
+| `BROADCAST_SCHEDULER_CRON`    | cron    | `* * * * *` | Frecuencia. Cada ejecución toma el advisory lock `7340113`; sin lock no hace nada.                                             |
+| `BROADCAST_STUCK_MINUTES`     | int     | `10`        | Un `SENDING` sin avance durante este tiempo (el proceso cayó) vuelve a `SCHEDULED`. El reenvío no duplica (único por usuario). |
+
+### 15.3 Anuncios al login
+
+| Variable                         | Tipo | Default | Descripción                                                               |
+| -------------------------------- | ---- | ------- | ------------------------------------------------------------------------- |
+| `ANNOUNCEMENT_MAX_DAILY_CAP`     | int  | `5`     | Máximo permitido para el tope diario de un anuncio (el mínimo es 1).      |
+| `ANNOUNCEMENT_DEFAULT_DAILY_CAP` | int  | `1`     | Tope si el alta no lo indica (no puede superar el máximo).                |
+| `ANNOUNCEMENT_TIMEZONE`          | IANA | `UTC`   | Zona con la que se define "el día" del contador. Ej.: `America/Asuncion`. |
+
+### 15.4 Imágenes adjuntas
+
+| Variable                                    | Tipo                  | Default                                     | Descripción                                                                                          |
+| ------------------------------------------- | --------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `STORAGE_DRIVER`                            | `none`\|`local`\|`s3` | `none`                                      | `none`: las funciones de imagen responden **503**. `local`: sólo desarrollo (falla en `production`). |
+| `S3_ENDPOINT`                               | URL                   | `https://s3.<región>.amazonaws.com`         | Endpoint S3-compatible (MinIO, Ceph, …).                                                             |
+| `S3_REGION`                                 | string                | `us-east-1`                                 | Región de la firma SigV4.                                                                            |
+| `S3_BUCKET`                                 | string                | —                                           | Obligatoria con `s3`.                                                                                |
+| `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | string                | —                                           | Obligatorias con `s3`. **Secretos**.                                                                 |
+| `S3_FORCE_PATH_STYLE`                       | boolean               | `true`                                      | `true` = `endpoint/bucket/clave` (MinIO); `false` = `bucket.endpoint/clave`.                         |
+| `STORAGE_LOCAL_DIR`                         | ruta                  | `./data/uploads`                            | Directorio del adaptador local.                                                                      |
+| `STORAGE_LOCAL_SECRET`                      | string (16+)          | —                                           | Obligatoria con `local`: secreto del HMAC de las URL firmadas.                                       |
+| `STORAGE_PUBLIC_BASE_URL`                   | URL                   | vacío (ruta relativa)                       | Origen con el que se arman las URL del adaptador local.                                              |
+| `IMAGE_MAX_BYTES`                           | int                   | `2097152`                                   | Tamaño máximo por imagen (va firmado en la URL de subida).                                           |
+| `IMAGE_ALLOWED_TYPES`                       | lista                 | `image/png,image/jpeg,image/webp,image/gif` | Tipos MIME aceptados (siempre dentro de png/jpeg/webp/gif).                                          |
+| `IMAGE_UPLOAD_URL_TTL_SECONDS`              | int (≥ 30)            | `300`                                       | Vigencia de la URL de subida.                                                                        |
+| `IMAGE_URL_TTL_SECONDS`                     | int (≥ 30)            | `300`                                       | Vigencia de la URL de lectura que ve el usuario.                                                     |
+
+Con S3 real, la red de la NetworkPolicy debe permitir el puerto del endpoint (el egress base admite 443; MinIO en `9000` requiere agregarlo) y el bucket debe tener CORS que permita `PUT` desde el origen del backoffice.
+
+### 15.5 Dispositivos conocidos
+
+| Variable                    | Tipo    | Default | Descripción                                                                                          |
+| --------------------------- | ------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `DEVICE_RETENTION_DAYS`     | int     | `180`   | Un dispositivo no visto en este lapso se purga (cron de purga existente).                            |
+| `DEVICE_MAX_PER_USER`       | int     | `20`    | Dispositivos recordados por usuario (se descartan los menos recientes).                              |
+| `DEVICE_FINGERPRINT_PEPPER` | string  | vacío   | Pepper del HMAC de la huella. **Secreto**; si cambia, todos los dispositivos pasan a "nuevos".       |
+| `DEVICE_ALERT_FIRST_LOGIN`  | boolean | `false` | Alertar también el primer dispositivo de un usuario (por defecto no: sería una alerta en cada alta). |
+
+### 15.6 Estado de entrega de SMS
+
+| Variable                          | Tipo    | Default                                      | Descripción                                                                                                              |
+| --------------------------------- | ------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `SMS_STATUS_POLL_ENABLED`         | boolean | `true`                                       | Consulta periódica del estado a los proveedores que lo soportan (`http` con `SMS_HTTP_STATUS_URL`).                      |
+| `SMS_STATUS_POLL_CRON`            | cron    | `*/2 * * * *`                                | Frecuencia (advisory lock `7340114`).                                                                                    |
+| `SMS_STATUS_MAX_AGE_HOURS`        | int     | `48`                                         | No se consultan SMS más viejos.                                                                                          |
+| `SMS_STATUS_MIN_INTERVAL_SECONDS` | int     | `60`                                         | Intervalo mínimo entre consultas del mismo mensaje.                                                                      |
+| `SMS_HTTP_STATUS_URL`             | URL     | —                                            | Consulta `GET` con el marcador `{id}` (id del proveedor), con los mismos headers que el envío.                           |
+| `SMS_HTTP_STATUS_PATH`            | ruta    | `status`                                     | Ubicación (`a.b.c`) del estado en la respuesta JSON.                                                                     |
+| `SMS_HTTP_STATUS_DELIVERED`       | lista   | `delivered,DELIVERED,DELIVRD`                | Valores que significan "entregado".                                                                                      |
+| `SMS_HTTP_STATUS_FAILED`          | lista   | `failed,FAILED,UNDELIVERED,REJECTED,EXPIRED` | Valores que significan "fallido". Cualquier otro valor se considera pendiente. Los mismos valores clasifican el webhook. |
+
+El webhook (`POST /internal/webhooks/sms-status`) sirve a proveedores que notifican en lugar de ser consultados; el proveedor `log` nunca genera seguimiento.
+
+### 15.7 Permisos nuevos
+
+`content:broadcasts.read|write`, `content:announcements.read|write`, `content:events.read|write`. `content:notifications.send` sigue habilitando el alta de broadcasts. Hay que otorgarlos a los roles en auth-bff.

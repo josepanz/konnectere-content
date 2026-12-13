@@ -132,7 +132,7 @@ describe.skipIf(!url)('PrismaContentRepository (Postgres real)', () => {
 
   it('suscripciones push, usuarios vistos y advisory lock', async () => {
     const user = `${run}-p`;
-    const sub = await repo.addPushSubscription({
+    const { record: sub } = await repo.addPushSubscription({
       userId: user,
       kind: 'webpush',
       target: 'https://push.example.test/it',
@@ -146,7 +146,7 @@ describe.skipIf(!url)('PrismaContentRepository (Postgres real)', () => {
           target: 'https://push.example.test/it',
           subscription: null,
         })
-      ).id,
+      ).record.id,
     ).toBe(sub.id);
     expect(await repo.listPushSubscriptions([user])).toHaveLength(1);
     expect(await repo.removePushSubscription('otro', sub.id)).toBe(false);

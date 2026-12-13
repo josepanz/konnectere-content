@@ -1,3 +1,13 @@
+## [1.5.0-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.4.4...v1.5.0-beta.1) (2026-12-13)
+
+### Features
+
+* **messaging:** broadcasts segmentados, anuncios, imágenes y eventos ([a6217bc](https://github.com/josepanz/konnectere-content/commit/a6217bca728bfc0a28ea689c9457a0e4f770f860))
+
+### Bug Fixes
+
+* **storage:** confinar el adaptador local a su raíz ([7be115d](https://github.com/josepanz/konnectere-content/commit/7be115d4a807acdf378abce548d101f4172a5f7e))
+
 ## [1.4.4](https://github.com/josepanz/konnectere-content/compare/v1.4.3...v1.4.4) (2026-12-13)
 
 ### Bug Fixes

@@ -15,7 +15,12 @@ export function defaultCatalog(config: AppConfig): ProviderCatalog {
       log: () => new LogEmailProvider(),
     },
     sms: {
-      http: () => new HttpSmsProvider(config.sms.http),
+      http: () =>
+        new HttpSmsProvider(
+          config.sms.http,
+          (url, init) => fetch(url, init),
+          config.messaging.smsStatus.http,
+        ),
       log: () => new LogSmsProvider(),
     },
     push: {

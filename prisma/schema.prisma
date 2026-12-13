@@ -36,6 +36,19 @@ enum Severity {
   ERROR
 }
 
+enum BroadcastStatus {
+  SCHEDULED
+  SENDING
+  SENT
+  FAILED
+}
+
+enum DeliveryState {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
 enum PushKind {
   WEBPUSH
   FCM
@@ -80,10 +93,10 @@ model Template {
 
 /// Ledger de mensajes. `callerId` = servicio autenticado por API key; la clave de idempotencia es única por él.
 model Message {
-  id                String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id                String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
   channel           Channel
   provider          String?
-  status            MessageStatus @default(PENDING)
+  status            MessageStatus  @default(PENDING)
   callerId          String
   idempotencyKey    String
   sourceService     String
@@ -92,15 +105,21 @@ model Message {
   recipient         String?
   templateKey       String?
   contentHash       String
-  contentPolicy     ContentPolicy @default(NONE)
+  contentPolicy     ContentPolicy  @default(NONE)
   contentEnc        String?
   contentKeyId      String?
-  contentExpiresAt  DateTime?     @db.Timestamptz(3)
+  contentExpiresAt  DateTime?      @db.Timestamptz(3)
   error             String?
-  createdAt         DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
+  /// Id del mensaje en el proveedor (SMS): permite consultar el estado de entrega.
+  providerMessageId String?
+  deliveryState     DeliveryState?
+  deliveryCheckedAt DateTime?      @db.Timestamptz(3)
+  deliveredAt       DateTime?      @db.Timestamptz(3)
+  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @db.Timestamptz(3)
 
   @@unique([callerId, idempotencyKey])
+  @@index([channel, deliveryState, createdAt])
   @@index([createdAt(sort: Desc), id])
   @@index([status, channel])
   @@index([userReference, createdAt(sort: Desc), id])
@@ -110,18 +129,30 @@ model Message {
 
 /// Notificación del centro de notificaciones de un usuario.
 model Notification {
-  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  userId    String
-  title     String
-  body      String
-  category  String    @default("general")
-  severity  Severity  @default(INFO)
-  link      String?
-  data      Json?
-  messageId String?   @db.Uuid
-  readAt    DateTime? @db.Timestamptz(3)
-  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId      String
+  title       String
+  body        String
+  category    String    @default("general")
+  severity    Severity  @default(INFO)
+  link        String?
+  data        Json?
+  messageId   String?   @db.Uuid
+  /// Broadcast de origen (null en notificaciones directas).
+  broadcastId String?   @db.Uuid
+  actionLabel String?
+  actionUrl   String?
+  /// Clave del objeto de imagen en el storage (se sirve por URL firmada de corta duración).
+  imageKey    String?
+  /// Deja de mostrarse a partir de esta fecha.
+  expireAt    DateTime? @db.Timestamptz(3)
+  /// Oculta por desactivación o baja lógica del broadcast de origen.
+  hidden      Boolean   @default(false)
+  readAt      DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
 
+  @@unique([broadcastId, userId])
+  @@index([broadcastId])
   @@index([userId, createdAt(sort: Desc), id])
   @@index([userId, readAt])
   @@index([readAt])
@@ -135,10 +166,17 @@ model PushSubscription {
   /// Token FCM o endpoint Web Push (clave natural de la suscripción).
   target       String
   subscription Json?
+  /// sha256 del id de sesión que registró la suscripción (nunca el sid).
+  sessionHash  String?
+  /// Identificador de dispositivo declarado por el cliente (agrupa suscripciones de un mismo equipo).
+  deviceId     String?
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
 
   @@unique([userId, target])
   @@index([userId])
+  @@index([target])
+  @@index([userId, sessionHash])
+  @@index([userId, deviceId])
   @@map("push_subscription")
 }
 
@@ -146,7 +184,148 @@ model PushSubscription {
 model KnownUser {
   userId      String   @id
   permissions String[]
+  /// Atributos jerárquicos (adaptador `claims`): los informa un BFF por M2M. Opcionales.
+  tenantId    String?
+  groupId     String?
+  unitId      String?
   lastSeenAt  DateTime @default(now()) @db.Timestamptz(3)
 
+  @@index([tenantId, groupId, unitId])
   @@map("known_user")
+}
+
+/// Broadcast administrable (segmentado, programable, con auditoría de autoría).
+model Broadcast {
+  id          String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  title       String
+  body        String
+  category    String          @default("general")
+  severity    Severity        @default(INFO)
+  link        String?
+  actionLabel String?
+  actionUrl   String?
+  imageKey    String?
+  /// ALL | TENANT | GROUP | UNIT | USER
+  targetType  String          @default("ALL")
+  /// Selectores `{tenant?, group?, unit?, user?}` (máx. configurable).
+  selectors   Json            @default("[]")
+  permission  String?
+  /// Cuándo se publica (efectivo siempre; inmediato = fecha de alta).
+  publishAt   DateTime        @db.Timestamptz(3)
+  expireAt    DateTime?       @db.Timestamptz(3)
+  status      BroadcastStatus @default(SCHEDULED)
+  active      Boolean         @default(true)
+  recipients  Int             @default(0)
+  messageId   String?         @db.Uuid
+  sentAt      DateTime?       @db.Timestamptz(3)
+  error       String?
+  version     Int             @default(1)
+  /// Identidad autenticada del request (sesión), nunca del cuerpo.
+  createdBy   String
+  updatedBy   String
+  deletedAt   DateTime?       @db.Timestamptz(3)
+  deletedBy   String?
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @db.Timestamptz(3)
+
+  @@index([status, publishAt])
+  @@index([deletedAt, createdAt(sort: Desc), id])
+  @@map("broadcast")
+}
+
+/// Anuncio al login (popup) con prioridad y tope diario por usuario.
+model Announcement {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  title       String
+  body        String
+  imageKey    String?
+  severity    Severity  @default(INFO)
+  link        String?
+  actionLabel String?
+  actionUrl   String?
+  priority    Int       @default(0)
+  dailyCap    Int       @default(1)
+  targetType  String    @default("ALL")
+  selectors   Json      @default("[]")
+  permission  String?
+  publishAt   DateTime? @db.Timestamptz(3)
+  expireAt    DateTime? @db.Timestamptz(3)
+  active      Boolean   @default(true)
+  version     Int       @default(1)
+  createdBy   String
+  updatedBy   String
+  deletedAt   DateTime? @db.Timestamptz(3)
+  deletedBy   String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([active, deletedAt, priority(sort: Desc)])
+  @@map("announcement")
+}
+
+/// Veces que un anuncio se mostró a un usuario en un día (el estado es por usuario).
+model AnnouncementView {
+  id             String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  announcementId String   @db.Uuid
+  userId         String
+  /// Día (YYYY-MM-DD) en la zona configurada.
+  day            String
+  count          Int      @default(0)
+  lastShownAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([announcementId, userId, day])
+  @@index([userId, day])
+  @@map("announcement_view")
+}
+
+/// Catálogo de eventos de sistema: canales por defecto y plantilla por canal.
+model EventDefinition {
+  id              String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  key             String    @unique
+  name            String
+  description     String    @default("")
+  category        String    @default("system")
+  severity        Severity  @default(INFO)
+  /// Obligatorio: el usuario no puede desactivar ningún canal (p. ej. seguridad).
+  mandatory       Boolean   @default(false)
+  /// Sembrado por el sistema: no se puede borrar.
+  system          Boolean   @default(false)
+  defaultChannels Channel[]
+  /// `{ email?: templateKey, sms?: ..., push?: ..., inbox?: ... }`; por defecto, la propia clave del evento.
+  templates       Json      @default("{}")
+  active          Boolean   @default(true)
+  version         Int       @default(1)
+  createdBy       String
+  updatedBy       String
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@map("event_definition")
+}
+
+model NotificationPreference {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId    String
+  eventKey  String
+  channel   Channel
+  enabled   Boolean
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([userId, eventKey, channel])
+  @@map("notification_preference")
+}
+
+/// Dispositivos conocidos por usuario (huella hasheada) para detectar accesos desde equipos nuevos.
+model KnownDevice {
+  id              String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId          String
+  fingerprintHash String
+  label           String?
+  seenCount       Int      @default(1)
+  firstSeenAt     DateTime @default(now()) @db.Timestamptz(3)
+  lastSeenAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([userId, fingerprintHash])
+  @@index([lastSeenAt])
+  @@map("known_device")
 }

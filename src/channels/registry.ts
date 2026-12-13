@@ -9,6 +9,7 @@ import {
   type PushProvider,
   type PushPayload,
   type PushTarget,
+  type PushTopics,
   type PushTargetOutcome,
   type SmsProvider,
 } from './types.js';
@@ -42,6 +43,16 @@ export class ChannelRegistry {
     this.email = build('email', config.email.providers, catalog.email);
     this.sms = build('sms', config.sms.providers, catalog.sms);
     this.push = build('push', config.push.providers, catalog.push);
+  }
+
+  /** Primer proveedor push con tópicos (FCM); `undefined` si no hay ninguno configurado. */
+  get topics(): PushTopics | undefined {
+    return this.push.find((p) => p.topics)?.topics;
+  }
+
+  /** Proveedor SMS por id (para consultar el estado de entrega). */
+  smsProvider(id: string | null): SmsProvider | undefined {
+    return id ? this.sms.find((p) => p.id === id) : undefined;
   }
 }
 

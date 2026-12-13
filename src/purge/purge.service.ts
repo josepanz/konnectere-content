@@ -9,6 +9,7 @@ import { SchedulerRegistry } from '@nestjs/schedule';
 import { CronJob } from 'cron';
 import { APP_CONFIG, type AppConfig } from '../config/app-config.js';
 import { ContentRepository } from '../repository/content.repository.js';
+import { MessagingRepository } from '../repository/messaging.repository.js';
 
 /** Id fijo del advisory lock de Postgres (evita que dos réplicas purguen a la vez). */
 export const PURGE_LOCK_ID = 7_340_112;
@@ -18,6 +19,7 @@ export interface PurgeReport {
   ran: boolean;
   expiredContent: number;
   readNotifications: number;
+  devices: number;
 }
 
 @Injectable()
@@ -26,6 +28,7 @@ export class PurgeService implements OnApplicationBootstrap, OnModuleDestroy {
 
   constructor(
     private readonly repo: ContentRepository,
+    private readonly messaging: MessagingRepository,
     private readonly scheduler: SchedulerRegistry,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
@@ -50,17 +53,25 @@ export class PurgeService implements OnApplicationBootstrap, OnModuleDestroy {
    * si otra réplica ya está purgando devuelve `ran: false` sin hacer nada.
    */
   async run(now: Date = new Date()): Promise<PurgeReport> {
-    const report: PurgeReport = { ran: false, expiredContent: 0, readNotifications: 0 };
+    const report: PurgeReport = {
+      ran: false,
+      expiredContent: 0,
+      readNotifications: 0,
+      devices: 0,
+    };
     report.ran = await this.repo.tryWithAdvisoryLock(PURGE_LOCK_ID, async () => {
       report.expiredContent = await this.repo.purgeExpiredContent(now);
       const cutoff = new Date(
         now.getTime() - this.config.notifications.readRetentionDays * 86_400_000,
       );
       report.readNotifications = await this.repo.purgeReadNotifications(cutoff);
+      report.devices = await this.messaging.purgeDevices(
+        new Date(now.getTime() - this.config.messaging.devices.retentionDays * 86_400_000),
+      );
     });
     if (report.ran) {
       this.logger.log(
-        `Purga: ${report.expiredContent} contenido(s) AUDIT vencido(s), ${report.readNotifications} notificación(es) leída(s)`,
+        `Purga: ${report.expiredContent} contenido(s) AUDIT vencido(s), ${report.readNotifications} notificación(es) leída(s), ${report.devices} dispositivo(s) vencido(s)`,
       );
     }
     return report;
