@@ -4,6 +4,7 @@ import { testEnv } from '../../test/support/env.js';
 import { defaultCatalog } from './catalog.js';
 import { LogEmailProvider, SmtpEmailProvider, type MailTransport } from './email.providers.js';
 import {
+  type FcmMessaging,
   FcmPushProvider,
   LogPushProvider,
   WebPushProvider,
@@ -219,12 +220,12 @@ describe('FcmPushProvider', () => {
       'tok-arg': 'messaging/invalid-argument',
       'tok-down': 'messaging/internal-error',
     };
-    const send = vi.fn((m: { token: string }) =>
-      codes[m.token]
-        ? Promise.reject(Object.assign(new Error('x'), { code: codes[m.token] }))
+    const send = vi.fn((m: { token?: string; topic?: string }) =>
+      codes[m.token ?? '']
+        ? Promise.reject(Object.assign(new Error('x'), { code: codes[m.token ?? ''] }))
         : Promise.resolve('id'),
     );
-    const provider = new FcmPushProvider({}, { send });
+    const provider = new FcmPushProvider({}, fcmFake(send));
     expect(provider.supports('fcm')).toBe(true);
     expect(
       await provider.send({ title: 't', body: 'b', link: '/x', data: { n: 1 } }, targets),
@@ -241,7 +242,7 @@ describe('FcmPushProvider', () => {
       /firebase-admin no está instalado.*WITH_FCM=true/,
     );
     // con un cliente inyectado no hace falta el paquete
-    expect(() => new FcmPushProvider({}, { send: vi.fn() }, () => false)).not.toThrow();
+    expect(() => new FcmPushProvider({}, fcmFake(vi.fn()), () => false)).not.toThrow();
     expect(() => new FcmPushProvider({}, undefined, () => true)).not.toThrow();
   });
   it('sin credenciales queda unavailable (no rompe)', async () => {
@@ -254,6 +255,13 @@ describe('FcmPushProvider', () => {
       ok: 'unavailable',
     });
   });
+});
+
+/** Cliente FCM falso (envío, tópicos y alta/baja de tokens). */
+const fcmFake = (send: unknown): FcmMessaging => ({
+  send: send as FcmMessaging['send'],
+  subscribeToTopic: vi.fn(() => Promise.resolve({ successCount: 1, failureCount: 0 })),
+  unsubscribeFromTopic: vi.fn(() => Promise.resolve({ successCount: 1, failureCount: 0 })),
 });
 
 const email = (id: string, result: DeliveryResult | Error): EmailProvider => ({

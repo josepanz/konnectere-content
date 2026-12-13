@@ -9,6 +9,19 @@ import type {
   SmsProvider,
 } from '../../src/channels/types.js';
 import { loadConfig } from '../../src/config/app-config.js';
+import { AnnouncementService } from '../../src/announcements/announcement.service.js';
+import { BroadcastService } from '../../src/broadcasts/broadcast.service.js';
+import { DeviceService } from '../../src/devices/device.service.js';
+import { EventService } from '../../src/events/event.service.js';
+import { PreferencesService } from '../../src/events/preferences.service.js';
+import { SmsStatusService } from '../../src/jobs/sms-status.service.js';
+import { JobsService } from '../../src/jobs/jobs.service.js';
+import { PushTopicService } from '../../src/push/topic.service.js';
+import { DisabledImageStorage, type ImageStorage } from '../../src/storage/image-storage.js';
+import { ImageService } from '../../src/storage/image.service.js';
+import { ClaimsRecipientResolver } from '../../src/targeting/recipient-resolver.js';
+import { SchedulerRegistry } from '@nestjs/schedule';
+import { MemoryMessagingRepository } from './memory.messaging.js';
 import { MessageService } from '../../src/messages/message.service.js';
 import { NotificationService } from '../../src/notifications/notification.service.js';
 import { LocalPubSub, StreamHub, type StreamEnvelope } from '../../src/notifications/stream.hub.js';
@@ -59,6 +72,7 @@ export function fakePush(
 export function buildServices(
   extraEnv: Record<string, string> = {},
   catalogOverride?: Partial<ProviderCatalog>,
+  storage: ImageStorage = new DisabledImageStorage(),
 ) {
   const config = loadConfig(testEnv(extraEnv));
   const repo = new MemoryContentRepository();
@@ -85,8 +99,19 @@ export function buildServices(
   const events: StreamEnvelope[] = [];
   const registry = new ChannelRegistry(cfg, catalog);
   const templates = new TemplateService(repo, cfg);
-  const notifications = new NotificationService(repo, hub);
+  const images = new ImageService(storage, cfg);
+  const notifications = new NotificationService(repo, hub, images);
   const messages = new MessageService(repo, templates, registry, notifications, cfg);
+  const messaging = new MemoryMessagingRepository();
+  const resolver = new ClaimsRecipientResolver(repo, cfg);
+  const broadcasts = new BroadcastService(repo, messaging, notifications, images, resolver, cfg);
+  const announcements = new AnnouncementService(repo, messaging, images, cfg);
+  const eventService = new EventService(messaging, messages);
+  const preferences = new PreferencesService(messaging);
+  const devices = new DeviceService(messaging, eventService, cfg);
+  const topics = new PushTopicService(repo, registry);
+  const smsStatus = new SmsStatusService(repo, registry, cfg);
+  const jobs = new JobsService(repo, broadcasts, smsStatus, new SchedulerRegistry(), cfg);
   return {
     config,
     cfg,
@@ -102,5 +127,16 @@ export function buildServices(
     notifications,
     messages,
     pubsub,
+    images,
+    messaging,
+    resolver,
+    broadcasts,
+    announcements,
+    preferences,
+    eventService,
+    devices,
+    topics,
+    smsStatus,
+    jobs,
   };
 }

@@ -36,6 +36,10 @@ services:
       EMAIL_PROVIDERS: smtp
       SMTP_HOST: host.docker.internal
       SMTP_PORT: '1025'
+      # Imágenes adjuntas en desarrollo: adaptador local (en production usar s3/MinIO)
+      STORAGE_DRIVER: local
+      STORAGE_LOCAL_SECRET: dev-only-local-storage-secret-0001
+      STORAGE_LOCAL_DIR: /tmp/uploads
 
 secrets:
   npm_token:
