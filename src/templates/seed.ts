@@ -51,6 +51,59 @@ export const SEED_TEMPLATES: TemplateInput[] = [
       'We received a request to reset your password. Open {{url}} (expires in {{expiresInMinutes}} minutes). If this was not you, ignore this email.',
   },
   {
+    key: 'security-new-device',
+    channel: 'email',
+    locale: 'es',
+    subject: 'Nuevo acceso a tu cuenta',
+    bodyHtml:
+      '<p>Detectamos un acceso a tu cuenta desde un dispositivo nuevo: <strong>{{device}}</strong> ({{when}}).</p><p>Si fuiste vos, no hace falta que hagas nada. Si no, cambiá tu contraseña de inmediato.</p>',
+    bodyText:
+      'Detectamos un acceso a tu cuenta desde un dispositivo nuevo: {{device}} ({{when}}). Si no fuiste vos, cambiá tu contraseña de inmediato.',
+  },
+  {
+    key: 'security-new-device',
+    channel: 'email',
+    locale: 'en',
+    subject: 'New sign-in to your account',
+    bodyHtml:
+      '<p>We detected a sign-in from a new device: <strong>{{device}}</strong> ({{when}}).</p><p>If this was you, no action is needed. Otherwise, change your password right away.</p>',
+    bodyText:
+      'We detected a sign-in from a new device: {{device}} ({{when}}). If this was not you, change your password right away.',
+  },
+  {
+    key: 'security-new-device',
+    channel: 'inbox',
+    locale: 'es',
+    subject: 'Nuevo acceso a tu cuenta',
+    bodyText:
+      'Acceso desde un dispositivo nuevo: {{device}} ({{when}}). Si no fuiste vos, cambiá tu contraseña.',
+  },
+  {
+    key: 'security-new-device',
+    channel: 'inbox',
+    locale: 'en',
+    subject: 'New sign-in to your account',
+    bodyText:
+      'Sign-in from a new device: {{device}} ({{when}}). If this was not you, change your password.',
+  },
+  {
+    key: 'security-password-changed',
+    channel: 'email',
+    locale: 'es',
+    subject: 'Tu contraseña fue modificada',
+    bodyHtml:
+      '<p>La contraseña de tu cuenta fue modificada. Si no fuiste vos, contactá al administrador de inmediato.</p>',
+    bodyText:
+      'La contraseña de tu cuenta fue modificada. Si no fuiste vos, contactá al administrador de inmediato.',
+  },
+  {
+    key: 'security-password-changed',
+    channel: 'inbox',
+    locale: 'es',
+    subject: 'Contraseña modificada',
+    bodyText: 'La contraseña de tu cuenta fue modificada.',
+  },
+  {
     key: 'generic-notice',
     channel: 'email',
     locale: 'es',

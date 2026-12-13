@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import type { Notification, NotificationPage } from '@konnectere/contracts';
+import type { Notification } from '@konnectere/contracts';
 import {
   ContentRepository,
   decodeCursor,
@@ -7,9 +7,22 @@ import {
   type NewNotification,
   type NotificationRecord,
 } from '../repository/content.repository.js';
+import { ImageService } from '../storage/image.service.js';
 import { StreamHub } from './stream.hub.js';
 
-export function toNotificationDto(record: NotificationRecord): Notification {
+/** Notificación con los campos agregados sobre el contrato base (acción e imagen firmada). */
+export interface NotificationDto extends Notification {
+  actionLabel?: string;
+  actionUrl?: string;
+  /** URL firmada de corta duración (la clave del objeto nunca sale del servicio). */
+  imageUrl?: string;
+}
+export interface NotificationPageDto {
+  items: NotificationDto[];
+  nextCursor: string | null;
+}
+
+export function toNotificationDto(record: NotificationRecord, imageUrl?: string): NotificationDto {
   return {
     id: record.id,
     title: record.title,
@@ -17,6 +30,10 @@ export function toNotificationDto(record: NotificationRecord): Notification {
     category: record.category,
     severity: record.severity,
     ...(record.link ? { link: record.link } : {}),
+    ...(record.actionLabel && record.actionUrl
+      ? { actionLabel: record.actionLabel, actionUrl: record.actionUrl }
+      : {}),
+    ...(imageUrl ? { imageUrl } : {}),
     ...(record.data ? { data: record.data } : {}),
     readAt: record.readAt ? record.readAt.toISOString() : null,
     createdAt: record.createdAt.toISOString(),
@@ -31,6 +48,7 @@ export class NotificationService {
   constructor(
     private readonly repo: ContentRepository,
     private readonly hub: StreamHub,
+    private readonly images: ImageService,
   ) {}
 
   /** Persiste una notificación por usuario y la emite por SSE (+ contador actualizado). */
@@ -42,15 +60,31 @@ export class NotificationService {
     const records = await this.repo.createNotifications(
       unique.map((userId) => ({ ...template, userId })),
     );
-    for (const record of records) {
+    await this.publish(records);
+    return records;
+  }
+
+  /**
+   * Emite por SSE `notification.created` y el contador de cada notificación recién creada. Por defecto en orden;
+   * con `parallel` (broadcasts grandes) en tandas concurrentes: el orden entre usuarios distintos no importa.
+   */
+  async publish(records: readonly NotificationRecord[], parallel = false): Promise<void> {
+    const emit = async (record: NotificationRecord) => {
       await this.hub.emit({
         userId: record.userId,
         event: 'notification.created',
-        data: toNotificationDto(record),
+        data: toNotificationDto(record, await this.images.urlFor(record.imageKey)),
       });
       await this.emitCount(record.userId);
+    };
+    if (!parallel) {
+      for (const record of records) await emit(record);
+      return;
     }
-    return records;
+    const BATCH = 50;
+    for (let i = 0; i < records.length; i += BATCH) {
+      await Promise.all(records.slice(i, i + BATCH).map(emit));
+    }
   }
 
   async list(
@@ -60,7 +94,7 @@ export class NotificationService {
       limit?: number | undefined;
       unread?: boolean | undefined;
     },
-  ): Promise<NotificationPage> {
+  ): Promise<NotificationPageDto> {
     const limit = Math.min(Math.max(query.limit ?? DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE);
     const cursor = query.cursor ? decodeCursor(query.cursor) : undefined;
     if (query.cursor && !cursor) throw new BadRequestException('cursor inválido');
@@ -73,7 +107,9 @@ export class NotificationService {
     const page = rows.slice(0, limit);
     const last = page.at(-1);
     return {
-      items: page.map(toNotificationDto),
+      items: await Promise.all(
+        page.map(async (r) => toNotificationDto(r, await this.images.urlFor(r.imageKey))),
+      ),
       nextCursor: rows.length > limit && last ? encodeCursor(last) : null,
     };
   }

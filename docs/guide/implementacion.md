@@ -282,3 +282,45 @@ pnpm lint && pnpm typecheck
 ```
 
 Antes del PR: agregar el endpoint a `docs/guide/endpoints.md` (índice, sección y conteo) y usar un commit `feat:` (Conventional Commits).
+
+---
+
+## 7. Decisiones de diseño de la mensajería avanzada
+
+### 7.1 Resolución de miembros por jerarquía: puerto y adaptadores
+
+`RecipientResolver` (`src/targeting/recipient-resolver.ts`) es el puerto; el adaptador se elige con `RECIPIENT_RESOLVER`.
+
+- **Revisión de auth-bff (API interna M2M):** expone `GET /internal/users`, `GET /internal/users/:id` y la administración de usuarios/roles/permisos, pero el modelo de usuario (`user`, `user_identity`, `role`) **no tiene tenant, grupo ni unidad**, y no hay endpoint de "miembros de una unidad". No existe, por lo tanto, un adaptador `auth-bff` honesto: la jerarquía es un dato del dominio de negocio, no de la identidad.
+- **`claims` (por defecto):** content guarda en `known_user` los atributos `tenantId`, `groupId`, `unitId` que cualquier BFF le informa por `PUT /internal/users/attributes` (idempotente, parcial, hasta 1000). Resuelve con una consulta indexada (`known_user(tenantId, groupId, unitId)`). Limitación: sólo conoce a los usuarios que alguien le informó; no es un directorio autoritativo.
+- **`http`:** delega en un directorio propio: `POST RECIPIENT_HTTP_URL` con `{type, selectors}`; responde `{userIds:[…]}` (validado y acotado por `RECIPIENT_MAX`). Pensado para equipos que ya tienen el árbol organizacional en otro sistema. Los destinos `USER` nunca consultan al directorio.
+- Con `permission` el resultado es la **intersección** con los usuarios vistos que tienen ese permiso (`platform:admin` los cubre a todos).
+- Los anuncios evalúan el destino **por usuario** al listar (`matchesTarget` sobre los atributos conocidos), por lo que dependen del adaptador `claims` (o de que el directorio externo también informe atributos a content).
+
+### 7.2 Programación segura entre réplicas
+
+`BroadcastService.runDue()` corre desde `JobsService` bajo `pg_try_advisory_xact_lock(7340113)`: una réplica a la vez. Además cada broadcast se **reclama** con `UPDATE … SET status='SENDING' WHERE status='SCHEDULED' AND active AND publishAt<=now AND deletedAt IS NULL`, de modo que aunque dos procesos corrieran a la vez sólo uno gana. Las notificaciones tienen **único `(broadcastId, userId)`** y se insertan con `skipDuplicates`: reenviar un broadcast tras una caída no duplica nada. Un `SENDING` sin avance durante `BROADCAST_STUCK_MINUTES` vuelve a `SCHEDULED`. Un envío con `publishAt` inmediato se ejecuta en la misma petición; con audiencias muy grandes conviene programarlo con un `publishAt` unos segundos en el futuro.
+
+Se eligió reclamo condicional + advisory lock y no un outbox aparte porque el propio `broadcast` actúa como outbox (estado + `publishAt`) y la idempotencia por usuario cubre la entrega al menos una vez.
+
+### 7.3 Migración compatible (ADR 0013)
+
+`20261213100000_messaging_v2` sólo **agrega** (tablas, columnas nulas o con default, índices); no renombra ni borra. Los pods de la versión anterior siguen funcionando con el esquema nuevo: sus `INSERT` en `notification`/`message`/`push_subscription`/`known_user` no mencionan las columnas nuevas (nulas o con default `hidden=false`), y el único índice único nuevo (`notification(broadcastId, userId)`) no afecta filas con `broadcastId` nulo. Efecto aceptado durante el rollout: un pod viejo no filtra `hidden`/`expireAt` al listar. Como el Job de migración corre antes del despliegue, no hay ventana sin esquema. Rollback: la app anterior es compatible; las tablas nuevas quedan sin uso.
+
+### 7.4 Imágenes
+
+Puerto `ImageStorage` con adaptadores `S3ImageStorage` (SigV4 por query string implementado con `node:crypto`, sin SDK; verificado contra el vector oficial de AWS), `LocalImageStorage` (desarrollo; confinado a su raíz) y `DisabledImageStorage`. La subida es directa del navegador al storage con una URL que ata método, clave, **tipo y tamaño exactos**; el servicio sólo emite claves `images/<uuid>.<ext>` y valida existencia, tipo y tamaño al adjuntar. El inbox recibe `imageUrl` firmada de corta duración (nunca la clave).
+
+### 7.5 Eventos, preferencias y dispositivo nuevo
+
+`EventDefinition` define canales por defecto y plantilla por canal; `NotificationPreference` guarda sólo lo que el usuario desactivó. Los eventos `mandatory` ignoran las preferencias (y la API las rechaza). **Dispositivo nuevo:** la detección y el endpoint (`POST /internal/security/device-seen`) viven en content; **el disparo desde el login de auth-bff no está implementado en este cambio** (alcance acotado a content/content-web). Para integrarlo, auth-bff debe llamar a ese endpoint tras un login exitoso con la huella que calcule (p. ej. hash de user-agent + atributos estables) y los datos de contacto del usuario; content decide si alertar.
+
+### 7.6 Push
+
+- **Dispositivo compartido:** `addPushSubscription` borra las suscripciones del mismo `target` de otros usuarios en la misma transacción (antes dos usuarios del mismo navegador recibían ambas notificaciones).
+- **Logout:** `POST /push/subscriptions/unsubscribe` (`session`/`device`/`all`). Quien cierra la sesión es el shell: debe llamarlo **antes** de destruirla.
+- **FCM:** sigue siendo opcional (`firebase-admin` como `optionalDependency`, imagen `-fcm`). Los tópicos (`send`, `subscribe`, `unsubscribe`) están en el proveedor `fcm`; sin él los endpoints responden **503**.
+
+### 7.7 Montaje del inbox en el shell
+
+La campana, los popups de login y las preferencias los exporta `konnectere-content-web` (`NotificationBell`, `LoginAnnouncements`, `NotificationPreferences`); montarlos en el shell queda a cargo del orquestador (ver la guía de content-web). El panel de notificaciones que el shell ya trae no conoce `actionLabel`/`actionUrl`, imágenes firmadas ni anuncios.

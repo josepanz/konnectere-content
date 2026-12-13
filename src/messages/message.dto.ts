@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
 const noLineBreaks = (value: string) => !/[\r\n]/.test(value);
+const actionLabel = z
+  .string()
+  .min(1)
+  .max(40)
+  .refine(noLineBreaks, 'no puede contener saltos de línea');
 const idList = z.array(z.string().min(1).max(128)).min(1).max(1000);
 
 export const SEVERITIES = ['info', 'success', 'warning', 'error'] as const;
@@ -28,6 +33,9 @@ const sendMessageObject = z
     category: z.string().min(1).max(64).optional(),
     severity: z.enum(SEVERITIES).optional(),
     link: z.string().max(2000).optional(),
+    /** Botón de acción de la notificación (la URL se valida contra `ACTION_URL_ALLOWED_HOSTS`). */
+    actionLabel: actionLabel.optional(),
+    actionUrl: z.string().min(1).max(2000).optional(),
     data: z.record(z.string(), z.unknown()).optional(),
     contentPolicy: z.enum(['NONE', 'AUDIT']).optional(),
   })
@@ -58,9 +66,16 @@ function checkPushOrInbox(value: MessageInput, issue: ReportIssue): void {
   }
 }
 
+function checkActionPair(value: MessageInput, issue: ReportIssue): void {
+  if (!!value.actionLabel !== !!value.actionUrl) {
+    issue('`actionLabel` y `actionUrl` deben indicarse juntos', 'actionUrl');
+  }
+}
+
 function checkMessage(value: MessageInput, issue: ReportIssue): void {
   const direct =
     value.subject !== undefined || value.body !== undefined || value.text !== undefined;
+  checkActionPair(value, issue);
   if (value.template && direct) issue('use `template` o contenido directo, no ambos', 'template');
   if (!value.template && !direct) issue('falta `template` o contenido directo', 'template');
   if (value.channel === 'email') checkEmail(value, issue);
@@ -91,6 +106,8 @@ export const broadcastSchema = z
     category: z.string().min(1).max(64).optional(),
     severity: z.enum(SEVERITIES).optional(),
     link: z.string().max(2000).optional(),
+    actionLabel: actionLabel.optional(),
+    actionUrl: z.string().min(1).max(2000).optional(),
     data: z.record(z.string(), z.unknown()).optional(),
     userIds: idList.optional(),
     permission: z.string().min(3).max(128).optional(),
@@ -145,6 +162,8 @@ export function broadcastToRequest(input: BroadcastRequest): SendMessageRequest 
     ...(input.category ? { category: input.category } : {}),
     ...(input.severity ? { severity: input.severity } : {}),
     ...(input.link ? { link: input.link } : {}),
+    ...(input.actionLabel ? { actionLabel: input.actionLabel } : {}),
+    ...(input.actionUrl ? { actionUrl: input.actionUrl } : {}),
     ...(input.data ? { data: input.data } : {}),
     ...(input.userIds ? { userIds: input.userIds } : {}),
     ...(input.permission ? { permission: input.permission } : {}),

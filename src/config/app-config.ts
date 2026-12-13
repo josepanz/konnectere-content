@@ -1,5 +1,7 @@
 import { parseServiceApiKeys } from '@konnectere/bff-kit';
 import { z } from 'zod';
+import { ConfigError } from './config-error.js';
+import { type MessagingConfig, loadMessagingConfig } from './messaging-config.js';
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
@@ -133,14 +135,11 @@ export interface AppConfig {
     vapid: { publicKey?: string; privateKey?: string; subject: string };
     fcm: { credentialsJson?: string; credentialsFile?: string };
   };
+  /** Segmentación, programación, anuncios, imágenes, dispositivos y estado de entrega. */
+  messaging: MessagingConfig;
 }
 
-export class ConfigError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'ConfigError';
-  }
-}
+export { ConfigError };
 
 function parseKeyList(raw: string | undefined, name: string): { id: string; value: string }[] {
   return (raw ?? '')
@@ -359,5 +358,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     email: buildEmail(e),
     sms,
     push: buildPush(e),
+    messaging: loadMessagingConfig(env, isProduction),
   };
 }

@@ -29,9 +29,14 @@ export interface SmsMessage {
   text: string;
 }
 
+/** Estado de entrega informado por el proveedor de SMS. */
+export type SmsDeliveryStatus = 'delivered' | 'failed' | 'pending' | 'unknown';
+
 export interface SmsProvider {
   readonly id: string;
   send(message: SmsMessage): Promise<DeliveryResult>;
+  /** Consulta el estado de entrega por el id del proveedor (opcional: sin esto sólo sirve el webhook). */
+  status?(providerMessageId: string): Promise<SmsDeliveryStatus>;
 }
 
 export interface PushPayload {
@@ -52,8 +57,23 @@ export interface PushTarget {
 /** `gone` = la suscripción ya no existe (404/410 o token inválido) y debe eliminarse. */
 export type PushTargetOutcome = 'accepted' | 'rejected' | 'unavailable' | 'gone';
 
+/** Resultado de (des)suscribir tokens a un tópico. */
+export interface TopicMembershipResult {
+  success: number;
+  failure: number;
+}
+
+/** Capacidad opcional de un proveedor push: mensajería por tópicos (FCM). */
+export interface PushTopics {
+  sendToTopic(topic: string, payload: PushPayload): Promise<DeliveryResult>;
+  subscribe(topic: string, tokens: readonly string[]): Promise<TopicMembershipResult>;
+  unsubscribe(topic: string, tokens: readonly string[]): Promise<TopicMembershipResult>;
+}
+
 export interface PushProvider {
   readonly id: string;
+  /** Presente sólo en proveedores con tópicos. */
+  readonly topics?: PushTopics;
   supports(kind: PushTarget['kind']): boolean;
   /** Resultado por `PushTarget.id`. */
   send(
