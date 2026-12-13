@@ -22,6 +22,24 @@ describe('TemplateService', () => {
     expect(s.repo.templates.find((t) => t.id === welcome?.id)?.subject).toBe('Editada');
     expect(s.repo.layouts).toHaveLength(1);
   });
+  it('seed no recrea una plantilla desactivada ni falla si otra réplica insertó la misma', async () => {
+    const s = buildServices();
+    await s.templates.seed();
+    const reset = s.repo.templates.find((t) => t.key === 'password-reset' && t.locale === 'es');
+    await s.repo.updateTemplate(reset?.id as string, { active: false });
+    const before = s.repo.templates.length;
+    expect(await s.templates.seed()).toBe(0);
+    expect(s.repo.templates).toHaveLength(before);
+
+    const racy = buildServices();
+    const original = racy.repo.createTemplate.bind(racy.repo);
+    let calls = 0;
+    racy.repo.createTemplate = (input) =>
+      ++calls === 1 ? Promise.reject(new Error('unique')) : original(input);
+    const created = await racy.templates.seed();
+    expect(created).toBeGreaterThan(5);
+    expect(racy.repo.templates.some((t) => t.key === 'password-reset')).toBe(true);
+  });
   it('onApplicationBootstrap siembra según SEED_DEFAULT_TEMPLATES y tolera fallos', async () => {
     const on = buildServices();
     await on.templates.onApplicationBootstrap();

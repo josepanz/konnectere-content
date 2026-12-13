@@ -124,6 +124,8 @@ Crear `konnectere-content-secrets` con las claves de `k8s/base/secret.example.ya
 
 **No commitear valores.** Los carga el responsable del entorno.
 
+El ConfigMap de `k8s/base` deja `SMS_PROVIDERS` y `PUSH_PROVIDERS` vacíos (canales deshabilitados: en production `log` no arranca) y `SEED_DEFAULT_TEMPLATES=true`: cada arranque siembra de forma idempotente las plantillas por defecto que falten (`welcome`, `password-reset`, `generic-notice`) sin pisar ediciones ni recrear las desactivadas. auth-bff usa `password-reset` para el restablecimiento de contraseña. Un auth-bff con `NOTIFIER=content` exige su id `auth-bff` en `SERVICE_API_KEYS`.
+
 ### 4.3 Orden de despliegue (manual, equivalente al pipeline)
 
 1. `kubectl delete job konnectere-content-migrate --ignore-not-found`
