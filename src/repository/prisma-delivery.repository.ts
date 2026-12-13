@@ -78,6 +78,14 @@ export abstract class PrismaDeliveryRepository extends PrismaBase {
   countUnread(userId: string, now?: Date): Promise<number> {
     return this.prisma.notification.count({ where: { ...visibleFor(userId, now), readAt: null } });
   }
+  async listBroadcastRecipients(broadcastId: string): Promise<string[]> {
+    const rows = await this.prisma.notification.findMany({
+      where: { broadcastId },
+      select: { userId: true },
+      distinct: ['userId'],
+    });
+    return rows.map((r) => r.userId);
+  }
   async setBroadcastHidden(broadcastId: string, hidden: boolean): Promise<number> {
     const { count } = await this.prisma.notification.updateMany({
       where: { broadcastId },
