@@ -177,3 +177,112 @@ jobs:
               echo "| publicada en \`beta\` (ahora) | $(mb "$size") | $(mb "$(docker save "ghcr.io/${{ github.repository }}:beta" | wc -c)") |"
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
+  # Storage S3 real (adaptador SigV4 sin SDK): upload-url, PUT del objeto, alta con imageKey (HEAD) y GET firmado contra un
+  # MinIO. La imagen oficial `minio/minio` ya no se publica (Docker Hub/quay), y un service container no admite el
+  # comando `server /data`; se usa el servidor MinIO empaquetado por Bitnami (arranca sin comando, crea el bucket).
+  s3-minio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      minio:
+        image: bitnamilegacy/minio:2024.10.13
+        env:
+          MINIO_ROOT_USER: minioadmin
+          MINIO_ROOT_PASSWORD: minioadmin
+          MINIO_DEFAULT_BUCKETS: knx-images
+        ports: ['9000:9000']
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:9000/minio/health/live" --health-interval 5s --health-timeout 5s
+          --health-retries 12
+    env:
+      TEST_S3_ENDPOINT: http://127.0.0.1:9000
+      TEST_S3_BUCKET: knx-images
+      TEST_S3_ACCESS_KEY: minioadmin
+      TEST_S3_SECRET_KEY: minioadmin
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: '@josepanz'
+      - run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Prueba e2e del adaptador S3 contra MinIO
+        run: pnpm exec vitest run --project e2e test/e2e/minio.e2e.test.ts --no-coverage
+  # Compatibilidad hacia atrás (ADR 0013): la imagen publicada anterior (`PREVIOUS_VERSION`) corre contra la base migrada
+  # con el esquema NUEVO (rolling update: durante el despliegue conviven versión vieja y base nueva). Humo de health y de
+  # los endpoints que ya existían (M2M, inbox, ledger, plantillas). Al publicar una versión nueva, subir PREVIOUS_VERSION.
+  compat-previous:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: smoke
+          POSTGRES_PASSWORD: smoke
+          POSTGRES_DB: smoke
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U smoke" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PREVIOUS_VERSION: 1.4.4
+      DATABASE_URL: postgresql://smoke:smoke@127.0.0.1:5432/smoke
+      REDIS_URL: redis://127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build migrate (esquema nuevo)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: migrate
+          load: true
+          tags: smoke-migrate:ci
+          cache-from: type=gha,scope=smoke-migrate
+          secrets: |
+            npm_token=${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Migrar la base con el esquema nuevo
+        run: docker run --rm --network host -e DATABASE_URL smoke-migrate:ci
+      - name: Levantar la imagen anterior publicada
+        run: |
+          image="ghcr.io/${{ github.repository }}:${PREVIOUS_VERSION}"
+          docker pull "$image"
+          key="compat-m2m-key"
+          grep -v '^SERVICE_API_KEYS=' .github/smoke.env > "$RUNNER_TEMP/compat.env"
+          docker run -d --name prev-app --network host --env-file "$RUNNER_TEMP/compat.env" \
+            -e NODE_ENV=production -e PORT=3000 -e DATABASE_URL -e REDIS_URL \
+            -e "SERVICE_API_KEYS=compat:$(printf %s "$key" | sha256sum | cut -c1-64)" "$image"
+          for _ in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:3000/api/content/v1/health >/dev/null 2>&1 && break
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3000/api/content/v1/health || { docker logs prev-app; exit 1; }
+      - name: Sembrar una sesión de prueba en Redis
+        run: |
+          now=$(($(date +%s) * 1000)); exp=$((now + 3600000))
+          session="{\"sid\":\"compat-sid-aaaaaaaaaaaaaaaa\",\"userId\":\"compat-user\",\"provider\":\"compat\",\"authMethod\":\"local\",\"username\":\"compat-user\",\"roles\":[],\"permissions\":[\"content:templates.read\",\"content:templates.write\",\"content:messages.read\"],\"expiresAt\":$exp,\"createdAt\":$now,\"tokens\":{\"accessToken\":\"t\",\"accessTokenExpiresAt\":$exp}}"
+          docker run --rm --network host redis:7-alpine redis-cli -u "$REDIS_URL" SET knx:sess:compat-sid-aaaaaaaaaaaaaaaa "$session" EX 3600
+      - name: Humo de endpoints existentes contra el esquema nuevo
+        env:
+          BASE: http://127.0.0.1:3000/api/content/v1
+          API_KEY: compat-m2m-key
+          SID: compat-sid-aaaaaaaaaaaaaaaa
+        run: bash scripts/compat-smoke.sh || { docker logs prev-app | tail -50; exit 1; }
+      - name: Registros de la imagen anterior
+        if: always()
+        run: docker logs prev-app 2>&1 | tail -30 || true

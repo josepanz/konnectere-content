@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildServices } from '../../test/support/services.js';
 import { broadcastSchemas } from './broadcast.dto.js';
 
@@ -226,6 +226,28 @@ describe('administración del broadcast', () => {
     expect(row).toMatchObject({ deletedBy: 'admin-3' });
     expect((await s.broadcasts.list({ limit: 10, deleted: true })).items).toHaveLength(1);
     expect((await s.broadcasts.list({ limit: 10 })).items).toHaveLength(0);
+  });
+
+  it('desactivar, reactivar y borrar emiten unread-count por SSE a los destinatarios', async () => {
+    const { s, parse } = await setup();
+    await s.hub.onModuleInit();
+    const view = await s.broadcasts.create(
+      parse({ ...base, target: { type: 'USER', selectors: [{ user: 'u1' }] } }),
+      'a',
+    );
+    const seen: unknown[] = [];
+    s.hub.listen('u1', (e) => seen.push([e.event, e.data]));
+    const other = vi.fn();
+    s.hub.listen('u2', other);
+    const off = await s.broadcasts.setActive(view.id, false, view.version, 'a');
+    expect(seen).toEqual([['unread-count', { count: 0 }]]);
+    const on = await s.broadcasts.setActive(view.id, true, off.version, 'a');
+    expect(seen.at(-1)).toEqual(['unread-count', { count: 1 }]);
+    await s.broadcasts.remove(view.id, on.version, 'a');
+    expect(seen.at(-1)).toEqual(['unread-count', { count: 0 }]);
+    expect(seen).toHaveLength(3);
+    expect(other).not.toHaveBeenCalled();
+    await s.hub.onModuleDestroy();
   });
 
   it('un broadcast inactivo programado no se envía; al reactivarlo sí', async () => {
