@@ -45,9 +45,10 @@ stateDiagram-v2
     PENDING --> UNAVAILABLE: fallo transitorio o excepción
     UNAVAILABLE --> ACCEPTED: repetir la misma Idempotency-Key (se reintenta)
     UNAVAILABLE --> REJECTED: repetir la misma Idempotency-Key
+    PENDING --> ACCEPTED: replay de un PENDING viejo (proceso caído)
     note right of PENDING
         Si el proceso cae entre el INSERT y el UPDATE,
-        el mensaje queda PENDING y repetir la clave NO lo reintenta.
+        el mensaje queda PENDING; repetir la clave pasado MESSAGE_PENDING_RETRY_SECONDS lo reintenta.
     end note
     ACCEPTED --> [*]
     REJECTED --> [*]

@@ -34,6 +34,19 @@ interface Outcome {
   status: MessageStatus;
   provider: string | null;
   error: string | null;
+  /** Destinatarios resueltos al entregar (push/inbox). */
+  recipients?: number;
+}
+
+/** `true` si el mensaje pasó por el proveedor `log`: quedó registrado pero NO salió a ningún destinatario. */
+export const isSimulated = (provider: string | null): boolean =>
+  provider !== null && provider.split(',').includes('log');
+
+export interface SendOutcome {
+  result: MessageResult;
+  created: boolean;
+  /** Destinatarios resueltos en ESTA entrega; ausente si no se entregó (replay de un resultado ya guardado). */
+  recipients?: number;
 }
 
 export const toResult = (record: MessageRecord, replayed: boolean): MessageResult => ({
@@ -41,6 +54,7 @@ export const toResult = (record: MessageRecord, replayed: boolean): MessageResul
   channel: record.channel,
   status: record.status,
   provider: record.provider,
+  simulated: isSimulated(record.provider),
   idempotencyKey: record.idempotencyKey,
   error: record.error,
   replayed,
@@ -65,14 +79,15 @@ export class MessageService {
   /**
    * Envía un mensaje con idempotencia por (llamador, `Idempotency-Key`):
    * - misma clave y mismo contenido: devuelve el resultado guardado (`replayed: true`); si quedó
-   *   `UNAVAILABLE` (fallo transitorio) se reintenta la entrega sobre el mismo registro;
+   *   `UNAVAILABLE` (fallo transitorio) o `PENDING` más viejo que `MESSAGE_PENDING_RETRY_SECONDS`
+   *   (el proceso cayó entre el INSERT y el UPDATE) se reintenta la entrega sobre el mismo registro;
    * - misma clave y contenido distinto: 409.
    */
   async send(
     request: SendMessageRequest,
     idempotencyKey: string,
     caller: CallerContext,
-  ): Promise<{ result: MessageResult; created: boolean }> {
+  ): Promise<SendOutcome> {
     const contentHash = sha256Hex(canonicalJson(request));
     const existing = await this.repo.findMessageByKey(caller.callerId, idempotencyKey);
     if (existing) return this.replay(existing, contentHash, request);
@@ -97,28 +112,32 @@ export class MessageService {
       contentPolicy: policy,
     });
     if (!created) return this.replay(record, contentHash, request);
-    return {
-      result: toResult(await this.dispatch(record, request, content), false),
-      created: true,
-    };
+    const dispatched = await this.dispatch(record, request, content);
+    return { result: toResult(dispatched.record, false), created: true, ...dispatched.extra };
   }
 
   private async replay(
     existing: MessageRecord,
     contentHash: string,
     request: SendMessageRequest,
-  ): Promise<{ result: MessageResult; created: boolean }> {
+  ): Promise<SendOutcome> {
     if (existing.contentHash !== contentHash) {
       throw new ConflictException('La Idempotency-Key ya se usó con un contenido distinto');
     }
-    if (existing.status === 'UNAVAILABLE') {
+    if (this.isRetryable(existing)) {
       const content = await this.build(request);
-      return {
-        result: toResult(await this.dispatch(existing, request, content), true),
-        created: false,
-      };
+      const dispatched = await this.dispatch(existing, request, content);
+      return { result: toResult(dispatched.record, true), created: false, ...dispatched.extra };
     }
     return { result: toResult(existing, true), created: false };
+  }
+
+  private isRetryable(record: MessageRecord): boolean {
+    if (record.status === 'UNAVAILABLE') return true;
+    return (
+      record.status === 'PENDING' &&
+      Date.now() - record.updatedAt.getTime() >= this.config.pendingRetryMs
+    );
   }
 
   private recipientLabel(request: SendMessageRequest): string | null {
@@ -154,7 +173,7 @@ export class MessageService {
     record: MessageRecord,
     request: SendMessageRequest,
     content: RenderedContent,
-  ): Promise<MessageRecord> {
+  ): Promise<{ record: MessageRecord; extra: { recipients?: number } }> {
     let outcome: Outcome;
     try {
       outcome = await this.deliver(record, request, content);
@@ -169,8 +188,9 @@ export class MessageService {
       record.contentPolicy === 'AUDIT' && this.cipher.enabled && !record.contentEnc
         ? this.cipher.seal(JSON.stringify({ to: request.to, userIds: request.userIds, ...content }))
         : undefined;
-    return this.repo.updateMessage(record.id, {
-      ...outcome,
+    const { recipients, ...stored } = outcome;
+    const updated = await this.repo.updateMessage(record.id, {
+      ...stored,
       ...(audit
         ? {
             contentEnc: audit.payload,
@@ -181,6 +201,7 @@ export class MessageService {
           }
         : {}),
     });
+    return { record: updated, extra: recipients === undefined ? {} : { recipients } };
   }
 
   private async deliver(
@@ -241,6 +262,14 @@ export class MessageService {
     return [];
   }
 
+  /** Cantidad de destinatarios: la resuelta al entregar o, en un replay sin entrega, la actual. */
+  async recipientsOf(
+    request: Pick<SendMessageRequest, 'userIds' | 'permission'>,
+    sent: Pick<SendOutcome, 'recipients'>,
+  ): Promise<number> {
+    return sent.recipients ?? (await this.resolveUsers(request)).length;
+  }
+
   private async deliverPush(
     request: SendMessageRequest,
     content: RenderedContent,
@@ -248,7 +277,12 @@ export class MessageService {
     const users = await this.resolveUsers(request);
     const subs = users.length > 0 ? await this.repo.listPushSubscriptions(users) : [];
     if (subs.length === 0)
-      return { status: 'REJECTED', provider: null, error: 'sin suscripciones push' };
+      return {
+        status: 'REJECTED',
+        provider: null,
+        error: 'sin suscripciones push',
+        recipients: users.length,
+      };
     const outcome = await deliverPush(
       this.registry.push,
       {
@@ -266,10 +300,16 @@ export class MessageService {
     );
     await this.repo.removePushSubscriptionsByIds(outcome.gone);
     const provider = outcome.delivered.join(',') || outcome.provider || null;
-    if (outcome.accepted > 0) return { status: 'ACCEPTED', provider, error: null };
+    const recipients = users.length;
+    if (outcome.accepted > 0) return { status: 'ACCEPTED', provider, error: null, recipients };
     if (outcome.unavailable > 0)
-      return { status: 'UNAVAILABLE', provider, error: 'providers push no disponibles' };
-    return { status: 'REJECTED', provider, error: 'push rechazado' };
+      return {
+        status: 'UNAVAILABLE',
+        provider,
+        error: 'providers push no disponibles',
+        recipients,
+      };
+    return { status: 'REJECTED', provider, error: 'push rechazado', recipients };
   }
 
   private async deliverInbox(
@@ -279,7 +319,7 @@ export class MessageService {
   ): Promise<Outcome> {
     const users = await this.resolveUsers(request);
     if (users.length === 0)
-      return { status: 'REJECTED', provider: 'inbox', error: 'sin destinatarios' };
+      return { status: 'REJECTED', provider: 'inbox', error: 'sin destinatarios', recipients: 0 };
     await this.notifications.createFor(users, {
       title: content.subject ?? '',
       body: content.text,
@@ -289,7 +329,7 @@ export class MessageService {
       data: request.data ?? null,
       messageId: record.id,
     });
-    return { status: 'ACCEPTED', provider: 'inbox', error: null };
+    return { status: 'ACCEPTED', provider: 'inbox', error: null, recipients: users.length };
   }
 
   // ---- consultas del ledger (admin) ----
@@ -328,6 +368,7 @@ export class MessageService {
       id: record.id,
       channel: record.channel,
       provider: record.provider,
+      simulated: isSimulated(record.provider),
       status: record.status,
       sourceService: record.sourceService,
       userReference: record.userReference,

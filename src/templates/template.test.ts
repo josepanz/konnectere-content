@@ -3,7 +3,13 @@ import { buildServices } from '../../test/support/services.js';
 import { wrapWithLayout } from './template.service.js';
 import { DEFAULT_LAYOUT } from './seed.js';
 
-const layout = { ...DEFAULT_LAYOUT, id: 'l', createdAt: new Date(), updatedAt: new Date() };
+const layout = {
+  ...DEFAULT_LAYOUT,
+  id: 'l',
+  version: 1,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
 
 describe('TemplateService', () => {
   it('seed es idempotente y no pisa ediciones', async () => {
@@ -52,7 +58,7 @@ describe('TemplateService', () => {
   it('layout por marca con fallback al por defecto', async () => {
     const s = buildServices();
     await s.templates.seed();
-    await s.repo.upsertLayout({
+    await s.repo.createLayout({
       ...DEFAULT_LAYOUT,
       brandId: 'acme',
       name: 'Acme <SA>',
