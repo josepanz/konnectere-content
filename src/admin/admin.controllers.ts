@@ -25,7 +25,7 @@ import {
 import { hasPermission } from '@konnectere/contracts';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { expectedVersion, ifMatchVersion } from '../common/optimistic.js';
+import { expectedVersion } from '../common/optimistic.js';
 import { parseOrBadRequest } from '../common/zod.js';
 import {
   broadcastSchema,
@@ -242,13 +242,16 @@ export class AdminLayoutsController {
 
   @Put(':id')
   @RequirePermissions('content:templates.write')
-  @ApiOperation({ summary: 'Actualizar; si se envía `If-Match` o `version` se verifica (409)' })
+  @ApiOperation({
+    summary: 'Actualizar; exige `If-Match` o `version` (428 sin ella, 409 si el layout cambió)',
+  })
   async update(@Param('id') id: string, @Body() body: unknown, @Headers() headers: Headers_) {
     const { version: bodyVersion, ...patch } = parseOrBadRequest(layoutPatch, body);
+    const layoutId = parseOrBadRequest(uuid, id);
     const updated = await this.repo.updateLayout(
-      parseOrBadRequest(uuid, id),
+      layoutId,
       patch,
-      ifMatchVersion(headers) ?? bodyVersion,
+      expectedVersion(headers, bodyVersion),
     );
     if (updated === 'conflict') throw conflict();
     if (!updated) throw new NotFoundException('Layout no encontrado');

@@ -294,13 +294,13 @@ curl -s -X POST "$CONTENT/admin/layouts" -H "$H_COOKIE" -H "$H_CSRF" -H 'Content
 
 ### 10. PUT /api/content/v1/admin/layouts/:id
 
-> `If-Match` o `version` son **opcionales** aquí (compatibilidad con clientes previos): si se envían se verifican (`409` si cambió) y la actualización incrementa `version`.
+> `If-Match` o `version` son **obligatorios**: sin ellos `428`; si el layout cambió `409`. La actualización incrementa `version`.
 
 - **Permiso:** `content:templates.write`. **CSRF:** sí. **Body:** parcial de `POST` **sin** `brandId`. **404** `Layout no encontrado`.
 
 ```bash
 curl -s -X PUT "$CONTENT/admin/layouts/0195d200-0000-7000-8000-000000000002" -H "$H_COOKIE" -H "$H_CSRF" \
-  -H 'Content-Type: application/json' -d '{"footerHtml":"<p>Soporte: soporte@example.test</p>"}'
+  -H 'Content-Type: application/json' -d '{"version":1,"footerHtml":"<p>Soporte: soporte@example.test</p>"}'
 ```
 
 ```json
