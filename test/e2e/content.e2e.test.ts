@@ -548,8 +548,24 @@ describe('API admin (permisos)', () => {
     expect(replaced.body).toMatchObject({ name: 'Acme 2', version: 2 });
     expect((await as(t, 'get', '/admin/layouts', SID_ADMIN)).body).toHaveLength(2); // default + acme
     const id = created.body.id as string;
-    const put = await as(t, 'put', `/admin/layouts/${id}`, SID_ADMIN, { footerHtml: 'pie' });
-    expect(put.body.footerHtml).toBe('pie');
+    // PUT sin versión: 428 y no modifica nada
+    const noVersionPut = await as(t, 'put', `/admin/layouts/${id}`, SID_ADMIN, {
+      footerHtml: 'pie',
+    });
+    expect(noVersionPut.status).toBe(428);
+    const put = await as(t, 'put', `/admin/layouts/${id}`, SID_ADMIN, {
+      footerHtml: 'pie',
+      version: 2,
+    });
+    expect(put.body).toMatchObject({ footerHtml: 'pie', version: 3 });
+    const headerPut = await api(t)
+      .put(`${P}/admin/layouts/${id}`)
+      .set('Cookie', cookie(SID_ADMIN))
+      .set('X-CSRF-Token', CSRF)
+      .set('If-Match', '"3"')
+      .send({ footerHtml: 'pie 2' });
+    expect(headerPut.status).toBe(200);
+    expect(headerPut.body.version).toBe(4);
     expect(
       (await as(t, 'put', `/admin/layouts/${id}`, SID_ADMIN, { footerHtml: 'z', version: 1 }))
         .status,
@@ -561,7 +577,9 @@ describe('API admin (permisos)', () => {
     expect(badColor.status).toBe(400);
     expect((await as(t, 'delete', `/admin/layouts/${id}`, SID_ADMIN)).status).toBe(204);
     expect((await as(t, 'delete', `/admin/layouts/${id}`, SID_ADMIN)).status).toBe(404);
-    expect((await as(t, 'put', `/admin/layouts/${id}`, SID_ADMIN, { name: 'x' })).status).toBe(404);
+    expect(
+      (await as(t, 'put', `/admin/layouts/${id}`, SID_ADMIN, { name: 'x', version: 1 })).status,
+    ).toBe(404);
   });
   it('ledger: filtros, cursor y contenido descifrado sólo con read-content', async () => {
     const t = await boot();
