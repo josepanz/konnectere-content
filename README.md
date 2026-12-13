@@ -16,6 +16,8 @@ NestJS 12 · Node 24 · TypeScript 7 · Prisma 7 (Postgres) · nodemailer · web
 Prefijo global: `/api/content/v1` · puerto `3004` · errores `application/problem+json` · correlación `X-Request-Id`.
 Decisión de diseño: [ADR 0010](https://github.com/josepanz/konnectere-platform/blob/develop/docs/adr/0010-servicio-de-contenido-y-notificaciones.md).
 
+> **Guía técnica completa** (endpoints, configuración, implementación, diagramas y troubleshooting): [`docs/guide/README.md`](./docs/guide/README.md).
+
 ## Diagrama
 
 ```mermaid

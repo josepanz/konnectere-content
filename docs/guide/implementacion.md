@@ -1,0 +1,272 @@
+# Implementación de konnectere-content
+
+Guía paso a paso: levantar en local, migrar, desplegar en Kubernetes, integrar productores por M2M y agregar un endpoint.
+
+Referencias: [ADR 0013](https://github.com/josepanz/konnectere-platform/blob/develop/docs/adr/0013-migraciones-como-job-e-imagen-minima.md),
+[ADR 0010 (servicio de contenido y notificaciones)](https://github.com/josepanz/konnectere-platform/blob/develop/docs/adr/0010-servicio-de-contenido-y-notificaciones.md),
+[ADR 0004 (sesión Redis, cookie, CSRF)](https://github.com/josepanz/konnectere-platform/blob/develop/docs/adr/0004-sesion-redis-cookie-csrf.md).
+
+---
+
+## 1. Requisitos
+
+| Herramienta | Versión | Para qué |
+|---|---|---|
+| Node.js | `>= 24` | Runtime. |
+| pnpm | `12.29.0` | **Único gestor de paquetes.** |
+| Docker Desktop | reciente | Stack local (opcional). |
+| GitHub CLI (`gh`) | autenticado | Token `read:packages` para `@josepanz/*`. |
+| `konnectere-auth-bff` | corriendo | Sesiones para `/admin`, `/notifications/me` y `/push`. |
+| `firebase-admin` | opcional | Sólo si se usa `PUSH_PROVIDERS=fcm` (ver build args). |
+
+---
+
+## 2. Levantar en local
+
+### 2.1 Infraestructura
+
+```bash
+cd ../konnectere-platform/compose
+docker compose --profile infra --profile idp up -d   # Postgres, Redis y el IdP de desarrollo
+```
+
+### 2.2 Dependencias y configuración
+
+```bash
+cd konnectere-content
+env "npm_config_//npm.pkg.github.com/:_authToken=$(gh auth token)" pnpm install
+cp .env.template .env
+```
+
+En `.env`: `DATABASE_URL` a una base `konnectere_content`, `REDIS_URL` (sesiones y fan-out de SSE), `SESSION_STRATEGY` alineada con auth-bff, y los canales en `log` para desarrollo (`EMAIL_PROVIDERS=log`, `SMS_PROVIDERS=log`, `PUSH_PROVIDERS=log`).
+
+Para probar el cifrado de auditoría (`contentPolicy: AUDIT`), definir `CONTENT_ENCRYPTION_KEYS` y `CONTENT_ENCRYPTION_ACTIVE_KEY_ID`. Generar una clave de 32 bytes:
+
+```bash
+openssl rand -base64 32
+```
+
+### 2.3 Migrar
+
+```bash
+pnpm db:migrate        # prisma migrate deploy: 2 migraciones (init y el índice de userReference)
+```
+
+No hay script `db:seed`. Al arrancar, con `SEED_DEFAULT_TEMPLATES=true` (por defecto), se siembra el layout de `DEFAULT_BRAND_ID` y las plantillas `welcome`, `password-reset` y `generic-notice` que falten.
+
+### 2.4 Ejecutar
+
+```bash
+pnpm dev               # tsc --watch + node --watch dist/main.js
+# o: pnpm build && pnpm start
+```
+
+```bash
+curl -s http://localhost:3004/api/content/v1/health
+curl -s http://localhost:3004/api/content/v1/health/ready
+curl -s http://localhost:3004/api/content/v1/admin/templates -H "Cookie: knx_sid=<SID>"   # con sesión de content:templates.read
+```
+
+### 2.5 Contenedor
+
+```bash
+NPM_TOKEN=$(gh auth token) docker compose up --build
+```
+
+Puerto del host `3004` → contenedor `3000`. El `docker-compose.yml` incluye `content-migrate`, del que depende la app.
+
+### 2.6 Pruebas
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test                                                   # unit, integración y e2e con cobertura
+pnpm exec vitest run --project e2e test/e2e/content.e2e.test.ts
+```
+
+Los e2e usan `test/support/app.ts` (sesiones de prueba con `session(...)` y cookies con `cookie(...)`) y un Redis en memoria. La suite cubre idempotencia, SSE, push, cifrado y purga.
+
+---
+
+## 3. Migraciones (ADR 0013)
+
+- El runtime **no migra**. Las migraciones salen del target `migrate` (`prisma migrate deploy`), publicado como `ghcr.io/josepanz/konnectere-content-migrate`.
+- En Kubernetes, el Job `k8s/components/migrate` corre antes del Deployment. Si falla, el pipeline no toca el Deployment.
+- **Expandir/contraer**: el rollout convive versiones. Por ejemplo, agregar una columna nullable antes que la que la usa.
+- En tablas con mucho volumen (`message`, `notification`), crear índices con cuidado en producción. La migración `20261212051500_message_user_reference_idx` ya crea el índice para el filtro `reference` del ledger.
+
+---
+
+## 4. Desplegar en Kubernetes con kustomize
+
+### 4.1 Estructura
+
+```
+k8s/
+  base/                            Deployment, Service, HPA, PDB, NetworkPolicy, ConfigMap, ServiceAccount, secret.example.yaml
+  components/migrate/              Job de migración y NetworkPolicy (DNS y 5432)
+  overlays/develop|qa|production/  resources: ../../base ; components: ../../components/migrate
+```
+
+### 4.2 Secret (fuera del repo)
+
+Crear `konnectere-content-secrets` con las claves de `k8s/base/secret.example.yaml`. Según los canales habilitados:
+
+| Clave | Cuándo |
+|---|---|
+| `DATABASE_URL`, `REDIS_URL` | Siempre. |
+| `SERVICE_API_KEYS` | Siempre (hash de cada productor, p. ej. CRM). |
+| `CONTENT_ENCRYPTION_KEYS`, `CONTENT_ENCRYPTION_ACTIVE_KEY_ID` | Si se usa `contentPolicy: AUDIT`. |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` | Si `EMAIL_PROVIDERS` incluye `smtp`. |
+| `SMS_HTTP_URL`, `SMS_HTTP_HEADERS` | Si `SMS_PROVIDERS` incluye `http`. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Si `PUSH_PROVIDERS` incluye `webpush`. |
+| `FCM_CREDENTIALS_JSON` o `FCM_CREDENTIALS_FILE` | Si `PUSH_PROVIDERS` incluye `fcm`. |
+
+**No commitear valores.** Los carga el responsable del entorno.
+
+### 4.3 Orden de despliegue (manual, equivalente al pipeline)
+
+1. `kubectl delete job konnectere-content-migrate --ignore-not-found`
+2. Aplicar sólo el documento `Job` del render (`kubectl kustomize k8s/overlays/<env> > "$(mktemp)"`) y `kubectl wait --for=condition=complete job/konnectere-content-migrate --timeout=300s`.
+3. `kubectl apply -k k8s/overlays/<env>`
+4. `kubectl rollout status deployment/konnectere-content`
+
+El pipeline (`deploy.yml`) hace este orden. Un `apply -k` suelto aplica Job y Deployment a la vez.
+
+### 4.4 Consideraciones de red
+
+- **Egreso** a SMTP, al proveedor SMS, a los endpoints de push (`webpush` y `fcm`) y a Redis. Es el tráfico saliente más amplio del ecosistema: revisar la NetworkPolicy de egreso del overlay.
+- **SSE**: el ingress debe permitir conexiones largas y no hacer buffering (el BFF envía `X-Accel-Buffering: no`). Verificar el timeout de lectura del ingress, o los streams se cortarán.
+- **Varias réplicas**: `REDIS_URL` debe estar definido para que un evento llegue a todas las réplicas.
+
+---
+
+## 5. Integrarse con productores por M2M
+
+Content **recibe** mensajes de otros servicios. Hoy el productor es `konnectere-crm-bff` (canal `inbox`, por `POST /internal/messages`).
+
+Para agregar un productor nuevo (por ejemplo, auth-bff para correos de reset, o admin-bff para avisos):
+
+1. **Elegir un id**, por ejemplo `auth`.
+2. **Generar la clave** y su hash, y agregar `auth:<hash>` a `SERVICE_API_KEYS` de content:
+   ```bash
+   read -rs KEY && printf '%s' "$KEY" | sha256sum | cut -d' ' -f1 && unset KEY
+   ```
+3. **Enviar** con una clave estable por evento:
+   ```bash
+   curl -s -X POST "$CONTENT/internal/messages" \
+     -H "X-Api-Key: $API_KEY" -H 'Idempotency-Key: auth-reset-<userId>-<timestamp>' \
+     -H 'X-Source-Service: auth' -H 'Content-Type: application/json' \
+     -d '{"channel":"email","to":"ana.perez@example.test","template":"password-reset","templateData":{"name":"Ana","link":"https://app.example.test/auth/reset-password?token=<TOKEN>"}}'
+   ```
+4. **Reintentos**: repetir con la **misma** `Idempotency-Key`. Si quedó `UNAVAILABLE`, se reintenta la entrega; si quedó `ACCEPTED` o `REJECTED`, devuelve el resultado guardado (`replayed: true`).
+5. **Consultar** el estado en el ledger: `GET /admin/messages?reference=<userId>` (con permiso `content:messages.read`).
+
+> **Nota:** `konnectere-auth-bff` no tiene un proveedor de correo real (su `Notifier` es `LogNotifier`). Esta integración es el camino natural para cerrar ese hueco, pero **todavía no está implementada**. Ver `troubleshooting.md`.
+
+Cliente de ejemplo (TypeScript, sin dependencias):
+
+```ts
+export async function sendInbox(baseUrl: string, apiKey: string, key: string, userId: string, title: string, text: string): Promise<number> {
+  const response = await fetch(`${baseUrl}/internal/messages`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': apiKey,
+      'idempotency-key': key,
+      'x-source-service': 'example',
+      'x-user-reference': userId,
+    },
+    body: JSON.stringify({ channel: 'inbox', userIds: [userId], subject: title, text }),
+    signal: AbortSignal.timeout(3000),
+  });
+  if (response.status >= 500) throw new Error(`content respondió ${response.status}`); // reintentar con backoff y la misma clave
+  return response.status; // 201 nuevo, 200 replay, 409 contenido distinto
+}
+```
+
+---
+
+## 6. Agregar un endpoint nuevo (patrón del repo)
+
+Patrón: **controller** (`@UseGuards` del nivel de clase y `@RequirePermissions`) → **DTO** (Zod `.strict()` + `parseOrBadRequest`) → **service** (reglas y render) → **repository** (abstracto + Prisma + fake de test) → **test e2e** con `test/support/app.ts`.
+
+El ejemplo es **ilustrativo** (no existe en el repo). Agrega `GET /api/content/v1/admin/templates/:key/versions?channel=&locale=`, que lista las versiones de una plantilla para un canal y locale. Usa el repositorio que ya existe (`listTemplates`), así que no toca la capa de datos.
+
+### 6.1 DTO (`src/admin/admin.controllers.ts`, junto a los otros esquemas)
+
+```ts
+const versionsQuery = z
+  .object({
+    channel,
+    locale: z
+      .string()
+      .regex(/^[a-z]{2}(-[A-Za-z]{2})?$/, 'locale tipo es o es-PY')
+      .optional(),
+  })
+  .strict();
+```
+
+`channel` ya está definido en el mismo archivo (`z.enum(['email', 'sms', 'push', 'inbox'])`).
+
+### 6.2 Service (`src/templates/template.service.ts`)
+
+`TemplateService` ya inyecta el repositorio como `this.repo`. Agregar:
+
+```ts
+async versions(key: string, channel: ChannelKey, locale?: string) {
+  const rows = await this.repo.listTemplates({ key, channel });
+  return rows.filter((row) => !locale || row.locale === locale);
+}
+```
+
+`listTemplates` ya ordena por key, canal, locale y `version` descendente, así que no hace falta reordenar.
+
+### 6.3 Controller (`src/admin/admin.controllers.ts`, `AdminTemplatesController`)
+
+Agregar la ruta. La clase ya tiene `@UseGuards(...guards)` (sesión, permisos y CSRF) y `@ApiCookieAuth`:
+
+```ts
+@Get(':key/versions')
+@RequirePermissions('content:templates.read')
+@ApiOperation({ summary: 'Versiones de una plantilla por canal y locale' })
+versions(@Param('key') key: string, @Query() query: unknown) {
+  const { channel: ch, locale } = parseOrBadRequest(versionsQuery, query);
+  return this.templates.versions(key, ch, locale);
+}
+```
+
+Respuestas: `200 TemplateRecord[]` (puede estar vacío). `400` query inválida. `401` sin sesión. `403` sin `content:templates.read`.
+
+### 6.4 Test e2e (`test/e2e/content.e2e.test.ts`)
+
+Usando `boot`, `SID` y `session` del archivo y de `test/support/app.ts`:
+
+```ts
+it('versions: lista versiones por canal y locale, de la más nueva a la más vieja', async () => {
+  const t = await boot({ sessions: [session(SID, 'user-1', ['content:templates.read'])] });
+  const api = request(t.app.getHttpServer());
+
+  const res = await api
+    .get(`${P}/admin/templates/password-reset/versions?channel=email&locale=es`)
+    .set('Cookie', cookie(SID))
+    .expect(200);
+  expect(res.body.every((row: { locale: string }) => row.locale === 'es')).toBe(true);
+  expect(res.body.map((row: { version: number }) => row.version)).toEqual(
+    [...res.body.map((row: { version: number }) => row.version)].sort((a, b) => b - a),
+  );
+
+  await api.get(`${P}/admin/templates/password-reset/versions?channel=fax`).set('Cookie', cookie(SID)).expect(400);
+});
+```
+
+> `boot`, `request`, `P`, `SID`, `cookie` y `session` son los helpers del archivo y de `test/support/app.ts`. Ajustar la firma de `boot` al archivo real antes de copiar.
+
+Ejecutar:
+
+```bash
+pnpm exec vitest run --project e2e test/e2e/content.e2e.test.ts
+pnpm lint && pnpm typecheck
+```
+
+Antes del PR: agregar el endpoint a `docs/guide/endpoints.md` (índice, sección y conteo) y usar un commit `feat:` (Conventional Commits).
