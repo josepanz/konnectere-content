@@ -1,13 +1,12 @@
 # Plantilla Konnectere: CI para BFFs (NestJS). Copiada por scripts/sync-templates.mjs.
-# Minutos de Actions (plan Free): PRs y ramas largas únicamente (sin duplicar push+PR), docs-only no corre en push,
+# Minutos de Actions (plan Free): PRs y ramas largas únicamente (sin duplicar push+PR), `verify` corre siempre (también en cambios solo-docs),
 # se cancela la corrida anterior de la misma ref y el cache de pnpm viene de setup-node.
 name: CI
 
 on:
   push:
     branches: [master, qa, develop, 'release/**', 'hotfix/**']
-    paths-ignore: ['**/*.md', 'docs/**', '.github/ISSUE_TEMPLATE/**', 'LICENSE', 'CODEOWNERS']
-  # Sin paths-ignore a propósito: un check requerido que no corre deja el PR bloqueado.
+  # Sin paths-ignore a propósito (ni en push ni en PR): un check requerido que no corre deja el PR bloqueado.
   pull_request:
     branches: [master, qa, develop]
 
@@ -50,6 +49,8 @@ jobs:
       # ignora de forma justificada: ver SECURITY.md (auditConfig.ignoreGhsas).
       - name: Auditoría de dependencias
         run: pnpm audit --audit-level=high --prod=false
+      - name: Formato
+        run: pnpm format:check
       - name: Lint
         run: pnpm lint
       - name: Typecheck
