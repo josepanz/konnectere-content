@@ -125,7 +125,7 @@ export function buildServices(
   const engine = new RuleEngine(ruleRecipients, renderer, delivery);
   const rules = new RuleService(messaging, engine, ruleRecipients, messages, cfg);
   const emissions = new EmissionService(messaging, engine, cfg);
-  const seeder = new RuleSeeder(messaging, cfg);
+  const seeder = new RuleSeeder(messaging, repo, cfg);
   const declarations = new EventDeclarationService(messaging, seeder, cfg);
   const jobs = new JobsService(
     repo,

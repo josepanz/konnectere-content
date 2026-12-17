@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addEvent } from '../../test/support/rules.js';
 import { buildServices } from '../../test/support/services.js';
-import { DEFAULT_EVENTS } from './default-rules.js';
+import { DEFAULT_RULES, SEED_ACTOR } from './default-rules.js';
 import { definitionsSchema, ruleSchemas } from './rule.dto.js';
 
 const item = (over: Record<string, unknown> = {}) => ({
@@ -152,39 +152,208 @@ describe('declaración de eventos (PUT definitions)', () => {
 });
 
 describe('reglas por defecto (semilla idempotente)', () => {
-  const key = DEFAULT_EVENTS[0]?.event.key ?? '';
+  const ASSIGNED = 'crm.deal.assigned';
+  const OVERDUE = 'crm.activity.overdue';
+  const decl = (key: string) => parse([{ key, name: key, defaultChannels: ['inbox'] }]);
+  const rulesOf = (s: ReturnType<typeof buildServices>, key: string) =>
+    s.messaging.rules.filter((r) => r.eventKey === key);
+  const withSeed = () => buildServices({ SEED_DEFAULT_RULES: 'true' });
 
-  it('siembra al arrancar una sola vez, aunque el operador las borre', async () => {
-    const s = buildServices({ SEED_DEFAULT_RULES: 'true' });
+  it('no siembra si el evento todavía no existe', async () => {
+    const s = withSeed();
     await s.seeder.onApplicationBootstrap();
-    expect(s.messaging.events.map((e) => e.key)).toContain(key);
-    expect(s.messaging.rules).toHaveLength(1);
-    expect(s.messaging.rules[0]).toMatchObject({
-      eventKey: key,
-      createdBy: 'system:seed',
-      recipients: [{ type: 'context', path: 'assignee.id' }],
+    expect(s.messaging.rules).toHaveLength(0);
+    expect(await s.seeder.seedRules(ASSIGNED)).toBe(0);
+  });
+
+  it('siembra al declarar el evento, con el contenido de crm', async () => {
+    const s = withSeed();
+    await s.declarations.declare('crm', decl(OVERDUE));
+    expect(rulesOf(s, OVERDUE)).toHaveLength(1);
+    expect(rulesOf(s, OVERDUE)[0]).toMatchObject({
+      createdBy: SEED_ACTOR,
+      version: 1,
+      severity: 'warning',
+      category: 'crm',
+      recipients: [{ type: 'context', path: 'owner.id' }],
+      content: { subject: 'Actividad vencida', text: '{{activity.subject}}' },
+      action: { label: 'Ver actividades', urlTemplate: '/crm/activities?overdue=true' },
     });
+    await s.declarations.declare('crm', decl(ASSIGNED));
+    expect(rulesOf(s, ASSIGNED)[0]).toMatchObject({
+      severity: 'info',
+      category: 'crm',
+      content: { subject: 'Se te asignó un deal', text: '{{deal.name}}' },
+      action: { label: 'Ver deal', urlTemplate: '/crm/deals/{{resource.id}}' },
+    });
+  });
+
+  it('es idempotente: re-declarar o reiniciar no duplica', async () => {
+    const s = withSeed();
+    await s.declarations.declare('crm', decl(ASSIGNED));
+    await s.declarations.declare('crm', decl(ASSIGNED));
     await s.seeder.onApplicationBootstrap();
-    expect(s.messaging.rules).toHaveLength(1);
+    await s.seeder.onApplicationBootstrap();
+    expect(rulesOf(s, ASSIGNED)).toHaveLength(1);
+    expect(rulesOf(s, ASSIGNED)[0]?.version).toBe(1);
+  });
+
+  it('siembra al arrancar cuando el evento ya existe y al adoptarlo', async () => {
+    const s = withSeed();
+    await addEvent(s, { key: OVERDUE, source: null });
+    await s.seeder.onApplicationBootstrap();
+    expect(rulesOf(s, OVERDUE)).toHaveLength(1);
+    const adopt = withSeed();
+    await addEvent(adopt, { key: ASSIGNED, source: null });
+    expect((await adopt.declarations.declare('crm', decl(ASSIGNED))).results[0]?.status).toBe(
+      'adopted',
+    );
+    expect(rulesOf(adopt, ASSIGNED)).toHaveLength(1);
+  });
+
+  it('actualiza la regla sembrada sin ediciones (versión 1 por el seed) y adopta la de la versión anterior', async () => {
+    const s = withSeed();
+    await addEvent(s, { key: ASSIGNED });
+    const legacy = await s.messaging.createRule({
+      ...(DEFAULT_RULES[0]?.rule as NonNullable<(typeof DEFAULT_RULES)[0]>['rule']),
+      eventKey: ASSIGNED,
+      createdBy: SEED_ACTOR,
+      severity: null,
+      category: null,
+      content: {
+        subject: 'Se te asignó un deal',
+        text: 'Se te asignó un deal. Abrilo para ver el detalle.',
+      },
+    });
+    await s.seeder.seedRules(ASSIGNED);
+    expect(rulesOf(s, ASSIGNED)).toHaveLength(1);
+    expect(s.messaging.rules[0]).toMatchObject({
+      id: legacy.id,
+      content: { text: '{{deal.name}}' },
+      severity: 'info',
+      category: 'crm',
+      version: 2,
+    });
+    await s.seeder.seedRules(ASSIGNED);
+    expect(s.messaging.rules[0]?.version).toBe(2); // idempotente
+  });
+
+  it('no pisa lo que editó el operador', async () => {
+    const s = withSeed();
+    await addEvent(s, { key: ASSIGNED });
+    await s.seeder.seedRules(ASSIGNED);
+    const rule = s.messaging.rules[0];
+    if (!rule) throw new Error('sin regla');
+    await s.messaging.updateRule(
+      rule.id,
+      { content: { text: 'mío' }, active: false },
+      undefined,
+      'op',
+    );
+    await s.seeder.seedRules(ASSIGNED);
+    await s.seeder.onApplicationBootstrap();
+    expect(rulesOf(s, ASSIGNED)).toHaveLength(1);
+    expect(rule).toMatchObject({
+      content: { text: 'mío' },
+      active: false,
+      version: 2,
+      updatedBy: 'op',
+    });
+    // creada por un operador con el mismo nombre: no es la sembrada
+    const other = withSeed();
+    await addEvent(other, { key: ASSIGNED });
+    const mine = await other.messaging.createRule({
+      ...(DEFAULT_RULES[0]?.rule as NonNullable<(typeof DEFAULT_RULES)[0]>['rule']),
+      eventKey: ASSIGNED,
+      createdBy: 'op',
+      content: { text: 'mía' },
+    });
+    await other.seeder.seedRules(ASSIGNED);
+    expect(other.messaging.rules.find((r) => r.id === mine.id)?.content).toEqual({ text: 'mía' });
+  });
+
+  it('el borrado de una regla sembrada se respeta: no se vuelve a sembrar', async () => {
+    const s = withSeed();
+    await s.declarations.declare('crm', decl(ASSIGNED));
+    const rule = rulesOf(s, ASSIGNED)[0];
+    if (!rule) throw new Error('sin regla');
+    await s.rules.remove(rule.id);
+    expect([...s.messaging.seeds.values()][0]?.deletedAt).toBeInstanceOf(Date);
+    await s.declarations.declare('crm', decl(ASSIGNED));
+    await s.seeder.onApplicationBootstrap();
+    await s.seeder.onApplicationBootstrap();
+    expect(rulesOf(s, ASSIGNED)).toHaveLength(0);
+  });
+
+  it('un borrado fuera del servicio (regla ausente con marca) también se respeta', async () => {
+    const s = withSeed();
+    await s.declarations.declare('crm', decl(ASSIGNED));
     s.messaging.rules = [];
-    await s.seeder.onApplicationBootstrap();
+    await s.seeder.seedRules(ASSIGNED);
+    expect(rulesOf(s, ASSIGNED)).toHaveLength(0);
+    expect([...s.messaging.seeds.values()][0]?.deletedAt).toBeInstanceOf(Date);
+  });
+
+  it('restore re-crea una sola vez las que faltan, de un evento o de todos', async () => {
+    const s = withSeed();
+    await s.declarations.declare('crm', parse([...decl(ASSIGNED).events, ...decl(OVERDUE).events]));
+    for (const r of [...s.messaging.rules]) await s.rules.remove(r.id);
+    expect(s.messaging.rules).toHaveLength(0);
+
+    const one = await s.seeder.restore('op-1', ASSIGNED);
+    expect(one.restored.map((r) => r.eventKey)).toEqual([ASSIGNED]);
+    expect(rulesOf(s, ASSIGNED)).toHaveLength(1);
+    expect(rulesOf(s, ASSIGNED)[0]).toMatchObject({ createdBy: 'op-1', version: 1 });
+    expect(rulesOf(s, OVERDUE)).toHaveLength(0);
+    expect((await s.seeder.restore('op-1', ASSIGNED)).restored).toEqual([]);
+
+    const all = await s.seeder.restore('op-1');
+    expect(all.restored.map((r) => r.eventKey)).toEqual([OVERDUE]);
+    expect((await s.seeder.restore('op-1')).restored).toEqual([]);
+    expect(s.messaging.rules).toHaveLength(2);
+    // restaurada, vuelve a ser una regla normal: un nuevo borrado también se respeta
+    await s.rules.remove(rulesOf(s, ASSIGNED)[0]?.id as string);
+    await s.seeder.seedRules(ASSIGNED);
+    expect(rulesOf(s, ASSIGNED)).toHaveLength(0);
+  });
+
+  it('restore también crea las que nunca se sembraron y no toca las existentes ni eventos inexistentes', async () => {
+    const s = buildServices({ SEED_DEFAULT_RULES: 'false' });
+    await addEvent(s, { key: ASSIGNED });
+    expect((await s.seeder.restore('op')).restored.map((r) => r.eventKey)).toEqual([ASSIGNED]);
+    const edited = s.messaging.rules[0];
+    if (edited) edited.content = { text: 'mío' };
+    expect((await s.seeder.restore('op')).restored).toEqual([]);
+    expect(s.messaging.rules[0]?.content).toEqual({ text: 'mío' });
+  });
+
+  it('SEED_DEFAULT_RULES=false no siembra nada', async () => {
+    const s = buildServices({ SEED_DEFAULT_RULES: 'false' });
+    await s.declarations.declare('crm', decl(ASSIGNED));
     expect(s.messaging.rules).toHaveLength(0);
   });
 
-  it('la regla sembrada avisa a quien recibe el deal con el enlace al recurso', async () => {
-    const s = buildServices({ SEED_DEFAULT_RULES: 'true' });
-    await s.seeder.onApplicationBootstrap();
-    await s.declarations.declare(
-      'crm',
-      parse([{ key, name: 'Deal asignado', defaultChannels: ['inbox'] }]),
-    );
-    expect(s.messaging.events.find((e) => e.key === key)?.source).toBe('crm');
+  it('con el lock tomado por otra réplica no duplica ni falla', async () => {
+    const s = withSeed();
+    await addEvent(s, { key: ASSIGNED });
+    s.repo.lockHeld = true;
+    expect(await s.seeder.seedRules(ASSIGNED)).toBe(0);
+    s.repo.lockHeld = false;
+    expect(await s.seeder.seedRules(ASSIGNED)).toBe(1);
+  });
+
+  it('las reglas por defecto son válidas contra el esquema y sus avisos funcionan de punta a punta', async () => {
+    const schemas = ruleSchemas({ specsMax: 20, selectorsMax: 100 });
+    for (const { eventKey, rule } of DEFAULT_RULES) {
+      expect(schemas.create.safeParse({ ...rule, eventKey }).success).toBe(true);
+    }
+    const s = withSeed();
+    await s.declarations.declare('crm', decl(OVERDUE));
     const res = await s.emissions.emit(
       {
-        eventKey: key,
-        actor: { id: 'boss' },
-        resource: { type: 'deal', id: '42' },
-        context: { assignee: { id: 'u1' } },
+        eventKey: OVERDUE,
+        resource: { type: 'activity', id: 'a1' },
+        context: { owner: { id: 'u1' }, activity: { subject: 'Llamar' } },
       },
       'k-0000001',
       { id: 'crm' },
@@ -192,32 +361,11 @@ describe('reglas por defecto (semilla idempotente)', () => {
     expect(res.status).toBe('PROCESSED');
     expect(s.repo.notifications[0]).toMatchObject({
       userId: 'u1',
-      actionLabel: 'Ver deal',
-      actionUrl: '/crm/deals/42',
+      title: 'Actividad vencida',
+      body: 'Llamar',
+      severity: 'warning',
+      category: 'crm',
+      actionUrl: '/crm/activities?overdue=true',
     });
-  });
-
-  it('si el productor declara primero, el evento nuevo recibe sus reglas por defecto', async () => {
-    const s = buildServices({ SEED_DEFAULT_RULES: 'true' });
-    const decl = parse([{ key, name: 'Deal asignado', defaultChannels: ['inbox'] }]);
-    await s.declarations.declare('crm', decl);
-    await s.declarations.declare('crm', decl);
-    expect(s.messaging.rules).toHaveLength(1);
-  });
-
-  it('SEED_DEFAULT_RULES=false no siembra nada', async () => {
-    const s = buildServices({ SEED_DEFAULT_RULES: 'false' });
-    await s.seeder.onApplicationBootstrap();
-    expect(s.messaging.events).toHaveLength(0);
-    expect(await s.seeder.seedRules(key)).toBe(0);
-  });
-
-  it('las reglas por defecto son válidas contra el esquema', () => {
-    const schemas = ruleSchemas({ specsMax: 20, selectorsMax: 100 });
-    for (const { event, rules } of DEFAULT_EVENTS) {
-      for (const rule of rules) {
-        expect(schemas.create.safeParse({ ...rule, eventKey: event.key }).success).toBe(true);
-      }
-    }
   });
 });

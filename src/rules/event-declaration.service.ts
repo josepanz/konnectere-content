@@ -66,7 +66,11 @@ export class EventDeclarationService {
     }
     const actor = `service:${serviceId}`;
     const results: DeclarationResult[] = [];
-    for (const item of input.events) results.push(await this.declareOne(source, actor, item));
+    for (const item of input.events) {
+      const result = await this.declareOne(source, actor, item);
+      results.push(result);
+      if (result.status !== 'rejected') await this.seeder.seedRules(item.key);
+    }
     return { source, results };
   }
 
@@ -117,7 +121,6 @@ export class EventDeclarationService {
       createdBy: actor,
     });
     if (!created) return this.declareOne(source, actor, item); // otro proceso lo creó en el medio
-    await this.seeder.seedRules(item.key);
     return { key: item.key, status: 'created' };
   }
 }
