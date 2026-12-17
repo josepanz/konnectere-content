@@ -76,6 +76,19 @@ export abstract class PrismaRulesRepository extends MessagingRepository {
     const { count } = await this.prisma.notificationRule.deleteMany({ where: { id } });
     return count > 0;
   }
+  async findRuleSeed(eventKey: string, seedKey: string): Promise<string | null> {
+    const row = await this.prisma.ruleSeed.findUnique({
+      where: { eventKey_seedKey: { eventKey, seedKey } },
+    });
+    return row?.ruleId ?? null;
+  }
+  async setRuleSeed(eventKey: string, seedKey: string, ruleId: string): Promise<void> {
+    await this.prisma.ruleSeed.upsert({
+      where: { eventKey_seedKey: { eventKey, seedKey } },
+      create: { eventKey, seedKey, ruleId },
+      update: { ruleId },
+    });
+  }
   async countRulesByEvent(): Promise<Map<string, { total: number; active: number }>> {
     const rows = await this.prisma.notificationRule.groupBy({
       by: ['eventKey', 'active'],

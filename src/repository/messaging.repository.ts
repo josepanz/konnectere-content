@@ -255,6 +255,10 @@ export abstract class MessagingRepository {
     actor: string,
   ): Promise<Versioned<RuleRecord>>;
   abstract deleteRule(id: string): Promise<boolean>;
+  /** Id de la regla sembrada para `(eventKey, seedKey)`, o `null` si nunca se sembró. */
+  abstract findRuleSeed(eventKey: string, seedKey: string): Promise<string | null>;
+  /** Registra (o actualiza) qué regla corresponde a una regla por defecto. */
+  abstract setRuleSeed(eventKey: string, seedKey: string, ruleId: string): Promise<void>;
   /** Cantidad de reglas (totales y activas) por clave de evento. */
   abstract countRulesByEvent(): Promise<Map<string, { total: number; active: number }>>;
   /**

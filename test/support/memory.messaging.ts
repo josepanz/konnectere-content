@@ -311,6 +311,14 @@ export class MemoryMessagingRepository extends MessagingRepository {
     this.rules = this.rules.filter((r) => r.id !== id);
     return Promise.resolve(this.rules.length < before);
   }
+  seeds = new Map<string, string>();
+  findRuleSeed(eventKey: string, seedKey: string) {
+    return Promise.resolve(this.seeds.get(`${eventKey}|${seedKey}`) ?? null);
+  }
+  setRuleSeed(eventKey: string, seedKey: string, ruleId: string) {
+    this.seeds.set(`${eventKey}|${seedKey}`, ruleId);
+    return Promise.resolve();
+  }
   countRulesByEvent() {
     const out = new Map<string, { total: number; active: number }>();
     for (const r of this.rules) {

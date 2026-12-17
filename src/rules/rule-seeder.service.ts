@@ -1,27 +1,46 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { APP_CONFIG, type AppConfig } from '../config/app-config.js';
+import { ContentRepository } from '../repository/content.repository.js';
 import { MessagingRepository } from '../repository/messaging.repository.js';
-import { DEFAULT_EVENTS } from './default-rules.js';
+import { DEFAULT_RULES, type DefaultRule, SEED_ACTOR } from './default-rules.js';
+import { deepEqual } from './paths.js';
+import type { RuleRecord } from './rule.types.js';
 
-const SEED_ACTOR = 'system:seed';
+/** Advisory lock de la siembra (junto a PURGE 7340112, BROADCAST 7340113 y EMISSION 7340114). */
+export const SEED_LOCK_ID = 7_340_115;
+const LOCK_TRIES = 5;
+const LOCK_WAIT_MS = 100;
 
-/** Siembra idempotente de reglas por defecto: sólo cuando el evento se acaba de crear. */
+/** Campos que define el seed (lo que se compara y se actualiza). */
+const seeded = (r: Pick<RuleRecord, keyof DefaultRule['rule']>): unknown => ({
+  name: r.name,
+  active: r.active,
+  recipients: r.recipients,
+  content: r.content,
+  action: r.action,
+  severity: r.severity,
+  category: r.category,
+  excludeActor: r.excludeActor,
+  channels: r.channels,
+});
+
+/** Siembra idempotente de reglas por defecto. */
 @Injectable()
 export class RuleSeeder implements OnApplicationBootstrap {
   private readonly logger = new Logger(RuleSeeder.name);
 
   constructor(
     private readonly repo: MessagingRepository,
+    private readonly content: ContentRepository,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
+  /** Al arrancar: siembra las reglas de los eventos que ya existen. */
   async onApplicationBootstrap(): Promise<void> {
     if (!this.config.messaging.rules.seedDefaults) return;
     try {
-      for (const { event } of DEFAULT_EVENTS) {
-        const created = await this.repo.createEvent({ ...event, createdBy: SEED_ACTOR });
-        if (created) await this.seedRules(created.key);
-      }
+      for (const key of new Set(DEFAULT_RULES.map((d) => d.eventKey))) await this.seedRules(key);
     } catch (error) {
       this.logger.warn(
         `No se pudieron sembrar las reglas por defecto: ${error instanceof Error ? error.message : error}`,
@@ -29,14 +48,48 @@ export class RuleSeeder implements OnApplicationBootstrap {
     }
   }
 
-  /** Crea las reglas por defecto de un evento recién creado (si el catálogo tiene alguna). */
+  /**
+   * Siembra las reglas por defecto de un evento (si existe). Crea las que faltan, actualiza las sembradas que nadie
+   * editó y no toca las que el operador editó. Devuelve cuántas creó o actualizó.
+   */
   async seedRules(eventKey: string): Promise<number> {
     if (!this.config.messaging.rules.seedDefaults) return 0;
-    const entry = DEFAULT_EVENTS.find((d) => d.event.key === eventKey);
-    if (!entry) return 0;
-    for (const rule of entry.rules) {
-      await this.repo.createRule({ ...rule, eventKey, createdBy: SEED_ACTOR });
+    const defaults = DEFAULT_RULES.filter((d) => d.eventKey === eventKey);
+    if (defaults.length === 0 || !(await this.repo.findEventByKey(eventKey))) return 0;
+    for (let attempt = 0; attempt < LOCK_TRIES; attempt += 1) {
+      let changed = 0;
+      const ran = await this.content.tryWithAdvisoryLock(SEED_LOCK_ID, async () => {
+        for (const d of defaults) changed += await this.seedOne(d);
+      });
+      if (ran) return changed;
+      await sleep(LOCK_WAIT_MS);
     }
-    return entry.rules.length;
+    return 0;
+  }
+
+  private async seedOne(d: DefaultRule): Promise<number> {
+    const id = await this.repo.findRuleSeed(d.eventKey, d.seedKey);
+    let current = id ? await this.repo.findRule(id) : null;
+    if (!id) current = await this.legacy(d);
+    if (!current) {
+      const created = await this.repo.createRule({
+        ...d.rule,
+        eventKey: d.eventKey,
+        createdBy: SEED_ACTOR,
+      });
+      await this.repo.setRuleSeed(d.eventKey, d.seedKey, created.id);
+      return 1;
+    }
+    if (id !== current.id) await this.repo.setRuleSeed(d.eventKey, d.seedKey, current.id);
+    const untouched = current.createdBy === SEED_ACTOR && current.version === 1;
+    if (!untouched || deepEqual(seeded(current), seeded({ ...d.rule } as RuleRecord))) return 0;
+    const updated = await this.repo.updateRule(current.id, d.rule, current.version, SEED_ACTOR);
+    return updated && updated !== 'conflict' ? 1 : 0;
+  }
+
+  /** Regla sembrada por una versión anterior (sin marca): mismo evento, creada por el seed y con el mismo nombre. */
+  private async legacy(d: DefaultRule): Promise<RuleRecord | null> {
+    const rules = await this.repo.listRules({ eventKey: d.eventKey });
+    return rules.find((r) => r.createdBy === SEED_ACTOR && r.name === d.rule.name) ?? null;
   }
 }
