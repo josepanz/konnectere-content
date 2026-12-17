@@ -30,6 +30,17 @@ const schema = z.object({
   BROADCAST_SCHEDULER_ENABLED: bool(true),
   BROADCAST_SCHEDULER_CRON: z.string().default('* * * * *'),
   BROADCAST_STUCK_MINUTES: num(10),
+  // Motor de reglas de notificación
+  RULES_ENGINE_ENABLED: bool(true),
+  EVENT_CONTEXT_MAX_BYTES: num(32_768, 256),
+  EVENT_SYNC_MAX_RECIPIENTS: num(500),
+  EVENT_EMISSION_RETENTION_DAYS: num(90),
+  RULES_MAX_PER_EVENT: num(50),
+  RULE_RECIPIENT_SPECS_MAX: num(20),
+  EVENT_QUEUE_CRON: z.string().default('* * * * *'),
+  /** Alias `idM2M=prefijoEvento` (coma): el source/prefijo de eventos de un servicio si difiere de su id. */
+  EVENT_SOURCE_ALIASES: z.string().default(''),
+  SEED_DEFAULT_RULES: bool(true),
   // Enlaces
   ACTION_URL_ALLOWED_HOSTS: csv(''),
   // Anuncios
@@ -75,6 +86,18 @@ export interface MessagingConfig {
   };
   csv: { maxRows: number; columns: { user: string; tenant: string; group: string; unit: string } };
   scheduler: { enabled: boolean; cron: string; stuckMs: number };
+  rules: {
+    enabled: boolean;
+    contextMaxBytes: number;
+    syncMaxRecipients: number;
+    emissionRetentionDays: number;
+    maxPerEvent: number;
+    recipientSpecsMax: number;
+    queueCron: string;
+    /** id M2M -> source/prefijo de eventos. */
+    sourceAliases: ReadonlyMap<string, string>;
+    seedDefaults: boolean;
+  };
   actionUrlAllowedHosts: string[];
   announcements: { maxDailyCap: number; defaultDailyCap: number; timezone: string };
   storage: {
@@ -131,6 +154,20 @@ function parseHeaders(raw: string): Record<string, string> {
     // cae al error común
   }
   throw new ConfigError('RECIPIENT_HTTP_HEADERS debe ser un objeto JSON');
+}
+
+function parseAliases(raw: string): ReadonlyMap<string, string> {
+  const map = new Map<string, string>();
+  for (const part of raw.split(',').filter((p) => p.trim())) {
+    const [id, source] = part.split('=').map((p) => p.trim());
+    if (!id || !source || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(source)) {
+      throw new ConfigError(
+        'EVENT_SOURCE_ALIASES debe tener el formato idM2M=prefijo[,idM2M=prefijo]',
+      );
+    }
+    map.set(id, source);
+  }
+  return map;
 }
 
 function assertStorage(e: Env, isProduction: boolean): void {
@@ -233,6 +270,17 @@ export function loadMessagingConfig(
       enabled: e.BROADCAST_SCHEDULER_ENABLED,
       cron: e.BROADCAST_SCHEDULER_CRON,
       stuckMs: e.BROADCAST_STUCK_MINUTES * 60_000,
+    },
+    rules: {
+      enabled: e.RULES_ENGINE_ENABLED,
+      contextMaxBytes: e.EVENT_CONTEXT_MAX_BYTES,
+      syncMaxRecipients: e.EVENT_SYNC_MAX_RECIPIENTS,
+      emissionRetentionDays: e.EVENT_EMISSION_RETENTION_DAYS,
+      maxPerEvent: e.RULES_MAX_PER_EVENT,
+      recipientSpecsMax: e.RULE_RECIPIENT_SPECS_MAX,
+      queueCron: e.EVENT_QUEUE_CRON,
+      sourceAliases: parseAliases(e.EVENT_SOURCE_ALIASES),
+      seedDefaults: e.SEED_DEFAULT_RULES,
     },
     actionUrlAllowedHosts: e.ACTION_URL_ALLOWED_HOSTS.map((h) => h.toLowerCase()),
     announcements: {
