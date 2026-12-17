@@ -391,3 +391,54 @@ describe('compatibilidad de notify-user/event', () => {
     });
   });
 });
+
+describe('reglas por defecto de crm', () => {
+  const declare = (t: TestApp, keys: string[]) =>
+    m2m(t, 'put', '/internal/events/definitions').send({
+      events: keys.map((key) => ({ key, name: key, defaultChannels: ['inbox'] })),
+    });
+
+  it('se siembran al declarar los eventos, sin duplicar al re-declarar ni pisar ediciones', async () => {
+    const t = await boot({ SEED_DEFAULT_RULES: 'true' });
+    const admin = as(t, SIDS.admin);
+    expect((await admin.get('/admin/rules')).body.items).toHaveLength(0);
+    await declare(t, ['crm.deal.assigned', 'crm.activity.overdue']).expect(200);
+    await declare(t, ['crm.deal.assigned', 'crm.activity.overdue']).expect(200);
+    const items = (await admin.get('/admin/rules')).body.items as Record<string, unknown>[];
+    expect(items.map((r) => r['eventKey']).sort()).toEqual([
+      'crm.activity.overdue',
+      'crm.deal.assigned',
+    ]);
+    const overdue = items.find((r) => r['eventKey'] === 'crm.activity.overdue');
+    expect(overdue).toMatchObject({
+      severity: 'warning',
+      category: 'crm',
+      eventSource: 'crm',
+      content: { subject: 'Actividad vencida', text: '{{activity.subject}}' },
+      action: { label: 'Ver actividades', urlTemplate: '/crm/activities?overdue=true' },
+    });
+
+    await admin
+      .patch(`/admin/rules/${overdue?.['id'] as string}`)
+      .send({ content: { text: 'mío' } })
+      .expect(200);
+    await declare(t, ['crm.activity.overdue']).expect(200);
+    const after = (await admin.get(`/admin/rules/${overdue?.['id'] as string}`)).body;
+    expect(after).toMatchObject({ content: { text: 'mío' }, version: 2 });
+
+    const emit = await m2m(t, 'post', '/internal/events/emit')
+      .set('Idempotency-Key', 'seed-emit-0001')
+      .send({
+        eventKey: 'crm.deal.assigned',
+        resource: { type: 'deal', id: '5' },
+        context: { assignee: { id: 'ana' }, deal: { name: 'Acme' } },
+      });
+    expect(emit.body).toMatchObject({ status: 'PROCESSED', recipients: 1 });
+    expect(t.repo.notifications[0]).toMatchObject({
+      userId: 'ana',
+      title: 'Se te asignó un deal',
+      body: 'Acme',
+      actionUrl: '/crm/deals/5',
+    });
+  });
+});

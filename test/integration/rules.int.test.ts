@@ -216,4 +216,17 @@ describe.skipIf(!enabled)('motor de reglas (Postgres real)', () => {
       expect.arrayContaining(['it:perm.a', 'it:perm.b']),
     );
   });
+
+  it('rule_seed: marca (evento, seedKey) -> regla y la actualiza', async () => {
+    const eventKey = `it.${run}.seed`;
+    expect(await repo.findRuleSeed(eventKey, 'k')).toBeNull();
+    const a = await repo.createRule(rule({ eventKey }));
+    await repo.setRuleSeed(eventKey, 'k', a.id);
+    expect(await repo.findRuleSeed(eventKey, 'k')).toBe(a.id);
+    const b = await repo.createRule(rule({ eventKey }));
+    await repo.setRuleSeed(eventKey, 'k', b.id);
+    expect(await repo.findRuleSeed(eventKey, 'k')).toBe(b.id);
+    await repo.deleteRule(a.id);
+    await repo.deleteRule(b.id);
+  });
 });

@@ -298,13 +298,20 @@ Ejemplo: avisar al aprobador cuando se rechaza un presupuesto en `crm`.
 5. **Activar** la regla y emitir un evento real; verificá en Ejecuciones (`/admin/emissions`) cuántos recibieron por canal y por qué se omitió alguno.
 6. Para sumar gente o canales después (supervisores por permiso, email, throttle) se edita la regla: no hay cambios de código ni de despliegue.
 
-Reglas por defecto: content siembra (idempotente, una sola vez cuando el evento se crea) las reglas que reproducen avisos que los productores ya hacían a mano (hoy `crm.deal.assigned` -> persona `assignee.id`, acción "Ver deal"). `SEED_DEFAULT_RULES=false` lo desactiva.
+Reglas por defecto: content siembra (idempotente, `SEED_DEFAULT_RULES`, desactivable con `false`) las reglas que reproducen avisos que crm ya hacía a mano. Sólo se siembran cuando **el evento existe**: al arrancar content, y cada vez que un productor **declara o adopta** el evento (`PUT /internal/events/definitions`), así que da igual quién arranque primero. Cada regla se identifica por un marcador estable (tabla `rule_seed`: `eventKey` + `seedKey`, no por el nombre), de modo que no se duplica.
+
+| Evento                 | `seedKey`                           | Qué hace                                                                                                                                                         |
+| ---------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `crm.deal.assigned`    | `crm.deal.assigned:notify-assignee` | Inbox a `assignee.id`; "Se te asignó un deal" / `{{deal.name}}`; severidad `info`, categoría `crm`; acción "Ver deal" `/crm/deals/{{resource.id}}`.              |
+| `crm.activity.overdue` | `crm.activity.overdue:notify-owner` | Inbox a `owner.id`; "Actividad vencida" / `{{activity.subject}}`; severidad `warning`, categoría `crm`; acción "Ver actividades" `/crm/activities?overdue=true`. |
+
+Reglas del seed: una regla sembrada que **nadie editó** (`createdBy = system:seed` y `version = 1`) se actualiza a la definición vigente (también la sembrada por la versión anterior, que se adopta por evento + creador + nombre); si el operador la editó, no se toca. Si el operador **borra** la regla, se vuelve a sembrar en el próximo arranque o declaración: para frenarla, desactivala. La siembra corre bajo advisory lock (`7340115`).
 
 ## 8. Auditoría, seguridad y operación
 
 - `notification_rule` y `event_definition` están auditadas con `knx-audit` (alta, edición y borrado quedan en `data_audit_log` con el actor de la sesión). `event_emission` es un ledger propio con retención (no se audita por trigger).
 - Las reglas sólo las editan operadores con `content:rules.write`; no hay evaluación de código ni plantillas con lógica.
 - Jobs: cola de emisiones (`EVENT_QUEUE_CRON`, advisory lock `7340114`, reencola `PROCESSING` colgadas tras `BROADCAST_STUCK_MINUTES`) y purga diaria de emisiones vencidas y ventanas de throttle (misma tarea de purga, lock `7340112`).
-- Migración aditiva `20261217120000_rules_engine`: columnas nuevas con default/nulables y tablas nuevas; compatible con la versión anterior.
+- Migraciones aditivas `20261217120000_rules_engine` y `20261218120000_rule_seed` (tabla `rule_seed`, sin tocar tablas auditadas); compatibles con la versión anterior.
 - Variables de entorno: ver [configuración, sección 15.8](configuracion.md#158-motor-de-reglas-de-notificación).
 - Problemas frecuentes: [troubleshooting, sección J](troubleshooting.md#j-motor-de-reglas).
