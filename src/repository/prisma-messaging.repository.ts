@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import type { ChannelKey } from './content.repository.js';
 import {
   type AnnouncementFilter,
@@ -10,29 +10,21 @@ import {
   type BroadcastRecord,
   type EventPatch,
   type EventRecord,
-  MessagingRepository,
   type NewAnnouncement,
   type NewBroadcast,
   type NewEvent,
   type PreferenceRecord,
+  type Versioned,
 } from './messaging.repository.js';
+import { jsonValue } from './prisma-rules.mappers.js';
+import { PrismaRulesRepository, isCode } from './prisma-rules.repository.js';
 import { toMessagingRows } from './prisma-messaging.mappers.js';
 import { before, channelFromDb, channelToDb, severityToDb } from './prisma-mappers.js';
 
 const { toAnnouncement, toBroadcast, toEvent, contentData, patchData } = toMessagingRows;
 
-const isCode = (error: unknown, code: string): boolean =>
-  error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
-
-/** Resultado de un update versionado: `conflict` si la versión esperada no coincide, `null` si no existe. */
-type Versioned<T> = T | 'conflict' | null;
-
 @Injectable()
-export class PrismaMessagingRepository extends MessagingRepository {
-  constructor(private readonly prisma: PrismaClient) {
-    super();
-  }
-
+export class PrismaMessagingRepository extends PrismaRulesRepository {
   // ---- broadcasts ----
   async createBroadcast(input: NewBroadcast): Promise<BroadcastRecord> {
     const row = await this.prisma.broadcast.create({
@@ -275,6 +267,9 @@ export class PrismaMessagingRepository extends MessagingRepository {
           system: input.system ?? false,
           defaultChannels: input.defaultChannels.map(channelToDb),
           templates: input.templates as Prisma.InputJsonValue,
+          source: input.source ?? null,
+          contextSchema: jsonValue(input.contextSchema ?? []),
+          resourceType: input.resourceType ?? null,
           active: input.active,
           createdBy: input.createdBy,
           updatedBy: input.createdBy,
@@ -304,7 +299,7 @@ export class PrismaMessagingRepository extends MessagingRepository {
     expectedVersion: number,
     actor: string,
   ): Promise<Versioned<EventRecord>> {
-    const { severity, defaultChannels, templates, ...rest } = patch;
+    const { severity, defaultChannels, templates, contextSchema, ...rest } = patch;
     return this.versioned(
       () =>
         this.prisma.eventDefinition.updateMany({
@@ -314,6 +309,7 @@ export class PrismaMessagingRepository extends MessagingRepository {
             ...(severity ? { severity: severityToDb(severity) } : {}),
             ...(defaultChannels ? { defaultChannels: defaultChannels.map(channelToDb) } : {}),
             ...(templates ? { templates: templates as Prisma.InputJsonValue } : {}),
+            ...(contextSchema ? { contextSchema: jsonValue(contextSchema) } : {}),
             updatedBy: actor,
             version: { increment: 1 },
           },
@@ -396,16 +392,5 @@ export class PrismaMessagingRepository extends MessagingRepository {
       where: { lastSeenAt: { lt: beforeDate } },
     });
     return count;
-  }
-
-  /** Ejecuta un `updateMany` versionado y distingue "no existe" de "versión distinta". */
-  private async versioned<T>(
-    run: () => Promise<{ count: number }>,
-    reload: () => Promise<T | null>,
-  ): Promise<Versioned<T>> {
-    const { count } = await run();
-    const current = await reload();
-    if (count > 0) return current;
-    return current === null ? null : 'conflict';
   }
 }

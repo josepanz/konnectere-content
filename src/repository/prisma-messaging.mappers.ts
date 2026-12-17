@@ -35,6 +35,7 @@ const toEvent = (r: EventRow): EventRecord => ({
   severity: severityFromDb(r.severity),
   defaultChannels: r.defaultChannels.map((c) => channelFromDb(c) as ChannelKey),
   templates: (r.templates ?? {}) as EventRecord['templates'],
+  contextSchema: (r.contextSchema ?? []) as unknown as EventRecord['contextSchema'],
 });
 
 /** Campos de contenido comunes a broadcasts y anuncios, listos para `create`. */

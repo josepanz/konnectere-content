@@ -1,5 +1,6 @@
 import { Prisma } from '../generated/prisma/client.js';
 import {
+  type KnownUserSummary,
   type MessageRecord,
   type NewNotification,
   type NewPushSubscription,
@@ -205,12 +206,48 @@ export abstract class PrismaDeliveryRepository extends PrismaBase {
   }
 
   // ---- usuarios vistos ----
-  async touchUser(userId: string, permissions: readonly string[]): Promise<void> {
+  async touchUser(
+    userId: string,
+    permissions: readonly string[],
+    username?: string | null,
+  ): Promise<void> {
+    const name = username ? { username: username.slice(0, 200) } : {};
     await this.prisma.knownUser.upsert({
       where: { userId },
-      create: { userId, permissions: [...permissions] },
-      update: { permissions: [...permissions], lastSeenAt: new Date() },
+      create: { userId, permissions: [...permissions], ...name },
+      update: { permissions: [...permissions], lastSeenAt: new Date(), ...name },
     });
+  }
+  async searchKnownUsers(q: string | undefined, limit: number): Promise<KnownUserSummary[]> {
+    const term = q?.trim();
+    return this.prisma.knownUser.findMany({
+      where: term
+        ? {
+            OR: [
+              { userId: { contains: term, mode: 'insensitive' } },
+              { username: { contains: term, mode: 'insensitive' } },
+            ],
+          }
+        : {},
+      select: {
+        userId: true,
+        username: true,
+        tenantId: true,
+        groupId: true,
+        unitId: true,
+        lastSeenAt: true,
+      },
+      orderBy: [{ lastSeenAt: 'desc' }, { userId: 'asc' }],
+      take: limit,
+    });
+  }
+  async listKnownPermissions(): Promise<string[]> {
+    const rows = await this.prisma.knownUser.findMany({
+      select: { permissions: true },
+      distinct: ['permissions'],
+      take: 5000,
+    });
+    return [...new Set(rows.flatMap((r) => r.permissions))].sort();
   }
   async findUserIdsByPermission(permission: string): Promise<string[]> {
     const rows = await this.prisma.knownUser.findMany({

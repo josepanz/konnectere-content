@@ -20,6 +20,14 @@ import { PushTopicService } from '../../src/push/topic.service.js';
 import { DisabledImageStorage, type ImageStorage } from '../../src/storage/image-storage.js';
 import { ImageService } from '../../src/storage/image.service.js';
 import { ClaimsRecipientResolver } from '../../src/targeting/recipient-resolver.js';
+import { EmissionService } from '../../src/rules/emission.service.js';
+import { EventDeclarationService } from '../../src/rules/event-declaration.service.js';
+import { RuleRecipients } from '../../src/rules/recipients.js';
+import { RuleDelivery } from '../../src/rules/rule-delivery.js';
+import { RuleRenderer } from '../../src/rules/rule-render.js';
+import { RuleEngine } from '../../src/rules/rule-engine.js';
+import { RuleSeeder } from '../../src/rules/rule-seeder.service.js';
+import { RuleService } from '../../src/rules/rule.service.js';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { MemoryMessagingRepository } from './memory.messaging.js';
 import { MessageService } from '../../src/messages/message.service.js';
@@ -111,7 +119,22 @@ export function buildServices(
   const devices = new DeviceService(messaging, eventService, cfg);
   const topics = new PushTopicService(repo, registry);
   const smsStatus = new SmsStatusService(repo, registry, cfg);
-  const jobs = new JobsService(repo, broadcasts, smsStatus, new SchedulerRegistry(), cfg);
+  const ruleRecipients = new RuleRecipients(repo, resolver, cfg);
+  const renderer = new RuleRenderer(templates, cfg);
+  const delivery = new RuleDelivery(messaging, messages, renderer);
+  const engine = new RuleEngine(ruleRecipients, renderer, delivery);
+  const rules = new RuleService(messaging, engine, ruleRecipients, messages, cfg);
+  const emissions = new EmissionService(messaging, engine, cfg);
+  const seeder = new RuleSeeder(messaging, cfg);
+  const declarations = new EventDeclarationService(messaging, seeder, cfg);
+  const jobs = new JobsService(
+    repo,
+    broadcasts,
+    smsStatus,
+    emissions,
+    new SchedulerRegistry(),
+    cfg,
+  );
   return {
     config,
     cfg,
@@ -137,6 +160,12 @@ export function buildServices(
     devices,
     topics,
     smsStatus,
+    ruleRecipients,
+    engine,
+    rules,
+    emissions,
+    seeder,
+    declarations,
     jobs,
   };
 }

@@ -20,7 +20,12 @@ import {
 import type { NotifyEventInput } from './event.dto.js';
 import { SYSTEM_EVENTS } from './system-events.js';
 
-export function toEventView(e: EventRecord) {
+export interface RuleCounts {
+  total: number;
+  active: number;
+}
+
+export function toEventView(e: EventRecord, rules: RuleCounts = { total: 0, active: 0 }) {
   return {
     id: e.id,
     key: e.key,
@@ -32,6 +37,10 @@ export function toEventView(e: EventRecord) {
     system: e.system,
     defaultChannels: e.defaultChannels,
     templates: e.templates,
+    source: e.source,
+    contextSchema: e.contextSchema,
+    resourceType: e.resourceType,
+    rules,
     active: e.active,
     version: e.version,
     createdBy: e.createdBy,
@@ -80,13 +89,17 @@ export class EventService implements OnApplicationBootstrap {
   }
 
   async list() {
-    return (await this.repo.listEvents()).map(toEventView);
+    const [events, counts] = await Promise.all([
+      this.repo.listEvents(),
+      this.repo.countRulesByEvent(),
+    ]);
+    return events.map((e) => toEventView(e, counts.get(e.key)));
   }
 
   async get(id: string) {
     const event = await this.repo.findEvent(id);
     if (!event) throw new NotFoundException('Evento no encontrado');
-    return toEventView(event);
+    return toEventView(event, (await this.repo.countRulesByEvent()).get(event.key));
   }
 
   async update(id: string, patch: EventPatch, expectedVersion: number, actor: string) {
@@ -99,7 +112,7 @@ export class EventService implements OnApplicationBootstrap {
     if (updated === 'conflict')
       throw new ConflictException('El evento cambió: recargar y reintentar');
     if (!updated) throw new NotFoundException('Evento no encontrado');
-    return toEventView(updated);
+    return toEventView(updated, (await this.repo.countRulesByEvent()).get(updated.key));
   }
 
   async remove(id: string): Promise<void> {
