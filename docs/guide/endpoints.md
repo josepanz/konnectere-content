@@ -837,6 +837,10 @@ Permisos: `content:events.read|write`.
 
 La plantilla de un canal es la indicada en `templates[canal]`; si falta, la clave del evento con `.` → `-` (`security.new-device` → `security-new-device`).
 
+## D.bis Motor de reglas (resumen)
+
+Contrato completo, formas JSON y ejemplos curl en [reglas.md](./reglas.md). Rutas: `GET|POST /admin/rules`, `GET|PATCH|DELETE /admin/rules/:id`, `POST /admin/rules/:id/duplicate|toggle|test`, `POST /admin/rules/preview`, `GET /admin/emissions[/:id]`, `GET /admin/known-users`, `GET /admin/permissions/known` (permisos `content:rules.read|write`) y M2M `POST /internal/events/emit`, `PUT /internal/events/definitions`. `GET /admin/events` suma `source`, `contextSchema`, `resourceType` y `rules: {total, active}`.
+
 ## E. M2M nuevos (`X-Api-Key`)
 
 | #   | Endpoint                                 | Descripción                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |

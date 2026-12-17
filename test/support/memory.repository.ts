@@ -42,6 +42,8 @@ export class MemoryContentRepository extends ContentRepository {
   pushSubs: PushSubscriptionRecord[] = [];
   users = new Map<string, string[]>();
   attributes = new Map<string, UserAttributes>();
+  usernames = new Map<string, string>();
+  seen = new Map<string, Date>();
   lockHeld = false;
   failPing = false;
   private tick = 0;
@@ -337,9 +339,39 @@ export class MemoryContentRepository extends ContentRepository {
     return Promise.resolve(this.pushSubs.filter((s) => userIds.includes(s.userId)));
   }
 
-  touchUser(userId: string, permissions: readonly string[]) {
+  touchUser(userId: string, permissions: readonly string[], username?: string | null) {
     this.users.set(userId, [...permissions]);
+    if (username) this.usernames.set(userId, username);
+    this.seen.set(userId, this.now());
     return Promise.resolve();
+  }
+  searchKnownUsers(q: string | undefined, limit: number) {
+    const term = q?.trim().toLowerCase();
+    const rows = [...this.users.keys()]
+      .filter(
+        (id) =>
+          !term ||
+          id.toLowerCase().includes(term) ||
+          (this.usernames.get(id) ?? '').toLowerCase().includes(term),
+      )
+      .map((userId) => {
+        const a = this.attributes.get(userId) ?? {};
+        return {
+          userId,
+          username: this.usernames.get(userId) ?? null,
+          tenantId: a.tenantId ?? null,
+          groupId: a.groupId ?? null,
+          unitId: a.unitId ?? null,
+          lastSeenAt: this.seen.get(userId) ?? new Date(0),
+        };
+      })
+      .sort(
+        (a, b) => b.lastSeenAt.getTime() - a.lastSeenAt.getTime() || (a.userId < b.userId ? -1 : 1),
+      );
+    return Promise.resolve(rows.slice(0, limit));
+  }
+  listKnownPermissions() {
+    return Promise.resolve([...new Set([...this.users.values()].flat())].sort());
   }
   findUserIdsByPermission(permission: string) {
     return Promise.resolve(

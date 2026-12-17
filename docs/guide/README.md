@@ -12,6 +12,7 @@ Base de la API: `/api/content/v1`. Puerto local: `3004`.
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [endpoints.md](./endpoints.md)             | Los 63 endpoints (27 base + 36 de mensajería avanzada, más los 3 de auditoría de datos): sesión, permisos, `Idempotency-Key`, `If-Match`, body y query, respuestas, errores y ejemplos curl.                                                   |
 | [configuracion.md](./configuracion.md)     | Cada variable de entorno, proveedores por canal (SMTP, SMS HTTP, webpush, FCM), cifrado de auditoría, retención, build args y la sección 15 de mensajería avanzada (segmentación, programación, anuncios, imágenes, dispositivos, estado SMS). |
+| [reglas.md](./reglas.md)                   | Motor de reglas de notificación: destinatarios, condiciones, variables, contrato HTTP admin (reglas, vista previa, ejecuciones), API M2M `emit`/`definitions` y "cómo notificar una acción nueva" paso a paso.                                 |
 | [implementacion.md](./implementacion.md)   | Local (Docker y pnpm), migraciones (ADR 0013), despliegue con kustomize, integración de productores por M2M, alta de un endpoint y decisiones de diseño de la mensajería avanzada (§7).                                                        |
 | [diagramas.md](./diagramas.md)             | Flujo de mensajes y broadcast, ciclo de vida de un mensaje, despacho con fallback, stream SSE, ER desde Prisma y los diagramas 6-13 (broadcast, segmentación, scheduler, imágenes, anuncios, eventos, dispositivo nuevo).                      |
 | [troubleshooting.md](./troubleshooting.md) | Errores reales de configuración, API, entrega, tiempo real, purga y plantillas, más inconsistencias detectadas.                                                                                                                                |
@@ -22,6 +23,7 @@ Base de la API: `/api/content/v1`. Puerto local: `3004`.
 - Usuarios: `GET /notifications/me`, contador y stream SSE en `GET /notifications/me/stream`.
 - Backoffice: `POST /admin/broadcasts` (destino jerárquico, `publishAt`/`expireAt`, imagen), anuncios al login y catálogo de eventos; interfaz en `konnectere-content-web`.
 - Otros BFFs: `POST /internal/notify-user/event` (eventos del catálogo), `POST /internal/security/device-seen` y `PUT /internal/users/attributes`.
+- Motor de reglas: los productores declaran eventos (`PUT /internal/events/definitions`) y los emiten (`POST /internal/events/emit`); los operadores arman reglas en la consola. Ver [reglas.md](./reglas.md).
 - **Antes de producción**: los canales por defecto son `log`, que marca los mensajes como `ACCEPTED` sin enviar nada. Ver [troubleshooting.md](./troubleshooting.md).
 
 ## Fuentes

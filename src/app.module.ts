@@ -43,6 +43,7 @@ import {
 import { defaultCatalog } from './channels/catalog.js';
 import { ChannelRegistry } from './channels/registry.js';
 import { PROVIDER_CATALOG, type ProviderCatalog } from './channels/types.js';
+import { rulesControllers, rulesProviders } from './rules/rules.module-parts.js';
 import { auditWiring } from './audit/audit-wiring.js';
 import { pinoHttpOptions, sessionModuleOptions } from './app.module-options.js';
 import { APP_CONFIG, type AppConfig, loadConfig } from './config/app-config.js';
@@ -115,6 +116,7 @@ export class AppModule implements NestModule {
         AdminEventsController,
         MePreferencesController,
         InternalMessagingController,
+        ...rulesControllers,
         LocalStorageController,
       ],
       providers: [
@@ -152,6 +154,7 @@ export class AppModule implements NestModule {
         DeviceService,
         PushTopicService,
         SmsStatusService,
+        ...rulesProviders,
         JobsService,
       ],
     };
