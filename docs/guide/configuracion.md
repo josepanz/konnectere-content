@@ -250,7 +250,25 @@ El webhook (`POST /internal/webhooks/sms-status`) sirve a proveedores que notifi
 
 ### 15.7 Permisos nuevos
 
-`content:broadcasts.read|write`, `content:announcements.read|write`, `content:events.read|write`. `content:notifications.send` sigue habilitando el alta de broadcasts. Hay que otorgarlos a los roles en auth-bff.
+`content:broadcasts.read|write`, `content:announcements.read|write`, `content:events.read|write`, `content:rules.read|write` (motor de reglas). `content:notifications.send` sigue habilitando el alta de broadcasts. Hay que otorgarlos a los roles en auth-bff.
+
+### 15.8 Motor de reglas de notificación
+
+Detalle funcional en [reglas.md](reglas.md). Todas opcionales (valores por defecto en el ConfigMap `k8s/base/configmap.yaml`).
+
+| Variable                        | Tipo   | Por defecto | Descripción                                                                                                                                                  |
+| ------------------------------- | ------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `RULES_ENGINE_ENABLED`          | bool   | `true`      | Apagado, `POST /internal/events/emit` responde 503 y el job de cola no corre. Las reglas se pueden seguir editando.                                          |
+| `EVENT_CONTEXT_MAX_BYTES`       | número | `32768`     | Tamaño máximo del `context` de un `emit` (413 si se pasa; mínimo 256).                                                                                       |
+| `EVENT_SYNC_MAX_RECIPIENTS`     | número | `500`       | Destinatarios únicos que se procesan en la misma request; por encima, la emisión queda `QUEUED` y la toma el job.                                            |
+| `EVENT_EMISSION_RETENTION_DAYS` | número | `90`        | Retención del ledger de emisiones terminadas (purga diaria bajo advisory lock).                                                                              |
+| `RULES_MAX_PER_EVENT`           | número | `50`        | Reglas por evento (alta y duplicado devuelven 422 al llegar al tope; el motor evalúa hasta ese número).                                                      |
+| `RULE_RECIPIENT_SPECS_MAX`      | número | `20`        | Bloques de destinatarios por regla.                                                                                                                          |
+| `EVENT_QUEUE_CRON`              | cron   | `* * * * *` | Frecuencia del job de cola de emisiones (requiere `BROADCAST_SCHEDULER_ENABLED=true`; reencola `PROCESSING` colgadas tras `BROADCAST_STUCK_MINUTES`).        |
+| `EVENT_SOURCE_ALIASES`          | lista  | vacío       | `idM2M=prefijo` separados por coma. Por defecto el `source` y el prefijo de eventos de un servicio son su id M2M; con `crm-bff=crm` emite y declara `crm.*`. |
+| `SEED_DEFAULT_RULES`            | bool   | `true`      | Siembra los eventos/reglas por defecto (una sola vez, al crearse el evento).                                                                                 |
+
+También se reutilizan `RECIPIENT_MAX` (tope de destinatarios por regla), `RECIPIENT_RESOLVER`, `ACTION_URL_ALLOWED_HOSTS` y `BROADCAST_CSV_MAX_ROWS` (máximo de selectores por bloque `target`).
 
 ## 16. Auditoría de datos y eventos (opcional)
 
@@ -269,6 +287,8 @@ Content participa en el ecosistema de auditoría (guía maestra: `konnectere-pla
 Un booleano inválido hace fallar el arranque; una configuración incompleta (p. ej. relay habilitado sin URL) deja un aviso en el log y desactiva esa pieza.
 
 ### 16.1 Tablas con auditoría de datos
+
+`notification_rule` se suma a las tablas auditadas (migración `20261217120000_rules_engine`).
 
 `layout`, `template`, `broadcast`, `announcement`, `event_definition` y `notification_preference`. **No** se auditan: `message` (ledger inmutable, alto volumen y con contenido cifrado), `notification`, `push_subscription` (tokens y endpoints), `known_user`, `known_device` y `announcement_view` (estado de alta frecuencia por usuario). Cada cambio queda en `data_audit_log` (append-only) con `old_data`/`new_data` (solo columnas cambiadas), actor (`user:<userId>` de la sesión, `service:<id>` en M2M), motivo (`X-Change-Reason` o campo `reason`), `traceId`, IP enmascarada y user-agent resumido.
 

@@ -40,6 +40,17 @@ data:
   BROADCAST_SCHEDULER_ENABLED: 'true'
   BROADCAST_SCHEDULER_CRON: '* * * * *'
   BROADCAST_STUCK_MINUTES: '10'
+  # Motor de reglas de notificación (ver docs/guide/reglas.md)
+  RULES_ENGINE_ENABLED: 'true'
+  EVENT_CONTEXT_MAX_BYTES: '32768'
+  EVENT_SYNC_MAX_RECIPIENTS: '500'
+  EVENT_EMISSION_RETENTION_DAYS: '90'
+  RULES_MAX_PER_EVENT: '50'
+  RULE_RECIPIENT_SPECS_MAX: '20'
+  EVENT_QUEUE_CRON: '* * * * *'
+  # idM2M=prefijo de eventos (coma). Vacío = el id M2M del servicio.
+  EVENT_SOURCE_ALIASES: ''
+  SEED_DEFAULT_RULES: 'true'
   # Hosts https permitidos en actionUrl/link (vacío = sólo rutas relativas /ruta).
   ACTION_URL_ALLOWED_HOSTS: ''
   ANNOUNCEMENT_MAX_DAILY_CAP: '5'
