@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SEVERITIES } from '../common/content-dto.js';
+import { contextSchemaSchema } from '../rules/context-schema.js';
 
 const channel = z.enum(['email', 'sms', 'push', 'inbox']);
 const templateKey = z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/, 'clave de plantilla inválida');
@@ -21,6 +22,12 @@ export const eventCreate = z
     mandatory: z.boolean().default(false),
     defaultChannels: z.array(channel).min(1).max(4),
     templates: templates.default({}),
+    contextSchema: contextSchemaSchema.default([]),
+    resourceType: z
+      .string()
+      .regex(/^[A-Za-z0-9._-]{1,64}$/)
+      .nullable()
+      .optional(),
     active: z.boolean().default(true),
   })
   .strict();
@@ -35,6 +42,12 @@ export const eventPatch = z
     mandatory: z.boolean().optional(),
     defaultChannels: z.array(channel).min(1).max(4).optional(),
     templates: templates.optional(),
+    contextSchema: contextSchemaSchema.optional(),
+    resourceType: z
+      .string()
+      .regex(/^[A-Za-z0-9._-]{1,64}$/)
+      .nullable()
+      .optional(),
     active: z.boolean().optional(),
   })
   .strict();
