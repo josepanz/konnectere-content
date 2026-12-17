@@ -1,3 +1,14 @@
+## [1.9.0](https://github.com/josepanz/konnectere-content/compare/v1.8.0...v1.9.0) (2026-12-17)
+
+### Features
+
+* **db:** tabla rule_seed para marcar las reglas por defecto sembradas ([fefc2c4](https://github.com/josepanz/konnectere-content/commit/fefc2c44d28af80779bcb8dd07b19328d4fcd761))
+
+### Bug Fixes
+
+* **rules:** respetar el borrado de reglas por defecto y agregar defaults/restore ([6beeac5](https://github.com/josepanz/konnectere-content/commit/6beeac50ef87ae7e739599d50aa990c8463de80a))
+* **rules:** sembrar reglas de crm al declarar el evento, con marcador estable y sin pisar ediciones ([4499229](https://github.com/josepanz/konnectere-content/commit/449922919ddfb74120f7142d85cd21ee74df5aa1))
+
 ## [1.9.0-next.1](https://github.com/josepanz/konnectere-content/compare/v1.8.0...v1.9.0-next.1) (2026-12-17)
 
 ### Features
