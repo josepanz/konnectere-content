@@ -7,6 +7,7 @@ import {
   Headers,
   HttpCode,
   Inject,
+  NotFoundException,
   Param,
   Patch,
   Post,
@@ -41,11 +42,13 @@ import {
   emitSchema,
   knownUsersQuerySchema,
   previewSchema,
+  restoreDefaultsSchema,
   ruleSchemas,
   rulesQuerySchema,
   sampleSchema,
   toggleSchema,
 } from './rule.dto.js';
+import { RuleSeeder } from './rule-seeder.service.js';
 import { RuleService } from './rule.service.js';
 
 type Headers_ = Record<string, string | string[] | undefined>;
@@ -61,6 +64,7 @@ export class AdminRulesController {
 
   constructor(
     private readonly rules: RuleService,
+    private readonly seeder: RuleSeeder,
     @Inject(APP_CONFIG) config: AppConfig,
   ) {
     const limits = {
@@ -92,6 +96,21 @@ export class AdminRulesController {
   @ApiOperation({ summary: 'Vista previa de una regla (guardada o borrador) sin enviar nada' })
   previewRule(@Body() body: unknown) {
     return this.rules.preview(parseOrBadRequest(this.preview, body));
+  }
+
+  @Post('defaults/restore')
+  @HttpCode(200)
+  @RequirePermissions('content:rules.write')
+  @ApiOperation({
+    summary:
+      'Restaurar las reglas por defecto que faltan (borradas o sin sembrar), de un evento o de todos',
+  })
+  async restoreDefaults(@CurrentSession() session: StoredSession, @Body() body: unknown) {
+    const { eventKey } = parseOrBadRequest(restoreDefaultsSchema, body ?? {});
+    if (eventKey && !this.seeder.hasDefaults(eventKey)) {
+      throw new NotFoundException('El evento no tiene reglas por defecto');
+    }
+    return this.seeder.restore(session.userId, eventKey);
   }
 
   @Get(':id')

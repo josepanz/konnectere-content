@@ -255,6 +255,15 @@ export abstract class MessagingRepository {
     actor: string,
   ): Promise<Versioned<RuleRecord>>;
   abstract deleteRule(id: string): Promise<boolean>;
+  /** Marca de la regla por defecto `(eventKey, seedKey)`; `null` si nunca se sembró. `deletedAt`: la borró un operador. */
+  abstract findRuleSeed(
+    eventKey: string,
+    seedKey: string,
+  ): Promise<{ ruleId: string; deletedAt: Date | null } | null>;
+  /** Registra (o actualiza) la regla de una regla por defecto y limpia `deletedAt`. */
+  abstract setRuleSeed(eventKey: string, seedKey: string, ruleId: string): Promise<void>;
+  /** Marca como borrada a propósito la regla por defecto que apuntaba a `ruleId` (no hace nada si no era del seed). */
+  abstract markRuleSeedDeleted(ruleId: string): Promise<void>;
   /** Cantidad de reglas (totales y activas) por clave de evento. */
   abstract countRulesByEvent(): Promise<Map<string, { total: number; active: number }>>;
   /**

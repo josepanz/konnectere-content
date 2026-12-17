@@ -391,3 +391,86 @@ describe('compatibilidad de notify-user/event', () => {
     });
   });
 });
+
+describe('reglas por defecto de crm', () => {
+  const declare = (t: TestApp, keys: string[]) =>
+    m2m(t, 'put', '/internal/events/definitions').send({
+      events: keys.map((key) => ({ key, name: key, defaultChannels: ['inbox'] })),
+    });
+
+  it('se siembran al declarar los eventos, sin duplicar al re-declarar ni pisar ediciones', async () => {
+    const t = await boot({ SEED_DEFAULT_RULES: 'true' });
+    const admin = as(t, SIDS.admin);
+    expect((await admin.get('/admin/rules')).body.items).toHaveLength(0);
+    await declare(t, ['crm.deal.assigned', 'crm.activity.overdue']).expect(200);
+    await declare(t, ['crm.deal.assigned', 'crm.activity.overdue']).expect(200);
+    const items = (await admin.get('/admin/rules')).body.items as Record<string, unknown>[];
+    expect(items.map((r) => r['eventKey']).sort()).toEqual([
+      'crm.activity.overdue',
+      'crm.deal.assigned',
+    ]);
+    const overdue = items.find((r) => r['eventKey'] === 'crm.activity.overdue');
+    expect(overdue).toMatchObject({
+      severity: 'warning',
+      category: 'crm',
+      eventSource: 'crm',
+      content: { subject: 'Actividad vencida', text: '{{activity.subject}}' },
+      action: { label: 'Ver actividades', urlTemplate: '/crm/activities?overdue=true' },
+    });
+
+    await admin
+      .patch(`/admin/rules/${overdue?.['id'] as string}`)
+      .send({ content: { text: 'mío' } })
+      .expect(200);
+    await declare(t, ['crm.activity.overdue']).expect(200);
+    const after = (await admin.get(`/admin/rules/${overdue?.['id'] as string}`)).body;
+    expect(after).toMatchObject({ content: { text: 'mío' }, version: 2 });
+
+    const emit = await m2m(t, 'post', '/internal/events/emit')
+      .set('Idempotency-Key', 'seed-emit-0001')
+      .send({
+        eventKey: 'crm.deal.assigned',
+        resource: { type: 'deal', id: '5' },
+        context: { assignee: { id: 'ana' }, deal: { name: 'Acme' } },
+      });
+    expect(emit.body).toMatchObject({ status: 'PROCESSED', recipients: 1 });
+    expect(t.repo.notifications[0]).toMatchObject({
+      userId: 'ana',
+      title: 'Se te asignó un deal',
+      body: 'Acme',
+      actionUrl: '/crm/deals/5',
+    });
+  });
+
+  it('borrar una regla sembrada se respeta y POST /admin/rules/defaults/restore la restaura una vez', async () => {
+    const t = await boot({ SEED_DEFAULT_RULES: 'true' });
+    const admin = as(t, SIDS.admin);
+    await declare(t, ['crm.deal.assigned']).expect(200);
+    const id = (await admin.get('/admin/rules')).body.items[0].id as string;
+    await admin.del(`/admin/rules/${id}`).expect(204);
+    await declare(t, ['crm.deal.assigned']).expect(200);
+    expect((await admin.get('/admin/rules')).body.items).toHaveLength(0);
+
+    expect((await as(t, SIDS.reader).post('/admin/rules/defaults/restore').send({})).status).toBe(
+      403,
+    );
+    expect(
+      (await admin.post('/admin/rules/defaults/restore').send({ eventKey: 'x.y' })).status,
+    ).toBe(404);
+    expect((await admin.post('/admin/rules/defaults/restore').send({ foo: 1 })).status).toBe(400);
+    const restored = await admin
+      .post('/admin/rules/defaults/restore')
+      .send({ eventKey: 'crm.deal.assigned' });
+    expect(restored.status).toBe(200);
+    expect(restored.body.restored).toEqual([
+      expect.objectContaining({
+        eventKey: 'crm.deal.assigned',
+        seedKey: 'crm.deal.assigned:notify-assignee',
+      }),
+    ]);
+    expect((await admin.post('/admin/rules/defaults/restore').send({})).body.restored).toEqual([]);
+    const items = (await admin.get('/admin/rules')).body.items as { createdBy: string }[];
+    expect(items).toHaveLength(1);
+    expect(items[0]?.createdBy).toBe('admin-1');
+  });
+});

@@ -486,3 +486,16 @@ model RuleThrottle {
   @@index([expiresAt])
   @@map("rule_throttle")
 }
+
+/// Marca de las reglas por defecto sembradas: (evento, seedKey) -> regla. Tabla aparte para no alterar la auditada.
+model RuleSeed {
+  eventKey  String
+  seedKey   String
+  ruleId    String    @db.Uuid
+  /// Borrada a propósito por un operador: no se vuelve a sembrar (sólo `POST /admin/rules/defaults/restore`).
+  deletedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@id([eventKey, seedKey])
+  @@map("rule_seed")
+}
