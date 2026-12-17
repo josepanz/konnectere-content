@@ -75,6 +75,8 @@ export async function createTestApp(
       'content:announcements.write',
       'content:events.read',
       'content:events.write',
+      'content:rules.read',
+      'content:rules.write',
     ]),
     session(SID_VIEWER, 'viewer-1', ['content:messages.read']),
   ];
