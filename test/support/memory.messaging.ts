@@ -311,6 +311,20 @@ export class MemoryMessagingRepository extends MessagingRepository {
     this.rules = this.rules.filter((r) => r.id !== id);
     return Promise.resolve(this.rules.length < before);
   }
+  seeds = new Map<string, { ruleId: string; deletedAt: Date | null }>();
+  findRuleSeed(eventKey: string, seedKey: string) {
+    return Promise.resolve(this.seeds.get(`${eventKey}|${seedKey}`) ?? null);
+  }
+  setRuleSeed(eventKey: string, seedKey: string, ruleId: string) {
+    this.seeds.set(`${eventKey}|${seedKey}`, { ruleId, deletedAt: null });
+    return Promise.resolve();
+  }
+  markRuleSeedDeleted(ruleId: string) {
+    for (const seed of this.seeds.values()) {
+      if (seed.ruleId === ruleId && !seed.deletedAt) seed.deletedAt = new Date();
+    }
+    return Promise.resolve();
+  }
   countRulesByEvent() {
     const out = new Map<string, { total: number; active: number }>();
     for (const r of this.rules) {
