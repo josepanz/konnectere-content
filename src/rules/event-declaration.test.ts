@@ -272,13 +272,59 @@ describe('reglas por defecto (semilla idempotente)', () => {
     expect(other.messaging.rules.find((r) => r.id === mine.id)?.content).toEqual({ text: 'mía' });
   });
 
-  it('si el operador borró la regla, vuelve a sembrarse (para frenarla, desactivarla)', async () => {
+  it('el borrado de una regla sembrada se respeta: no se vuelve a sembrar', async () => {
     const s = withSeed();
-    await addEvent(s, { key: ASSIGNED });
-    await s.seeder.seedRules(ASSIGNED);
+    await s.declarations.declare('crm', decl(ASSIGNED));
+    const rule = rulesOf(s, ASSIGNED)[0];
+    if (!rule) throw new Error('sin regla');
+    await s.rules.remove(rule.id);
+    expect([...s.messaging.seeds.values()][0]?.deletedAt).toBeInstanceOf(Date);
+    await s.declarations.declare('crm', decl(ASSIGNED));
+    await s.seeder.onApplicationBootstrap();
+    await s.seeder.onApplicationBootstrap();
+    expect(rulesOf(s, ASSIGNED)).toHaveLength(0);
+  });
+
+  it('un borrado fuera del servicio (regla ausente con marca) también se respeta', async () => {
+    const s = withSeed();
+    await s.declarations.declare('crm', decl(ASSIGNED));
     s.messaging.rules = [];
     await s.seeder.seedRules(ASSIGNED);
+    expect(rulesOf(s, ASSIGNED)).toHaveLength(0);
+    expect([...s.messaging.seeds.values()][0]?.deletedAt).toBeInstanceOf(Date);
+  });
+
+  it('restore re-crea una sola vez las que faltan, de un evento o de todos', async () => {
+    const s = withSeed();
+    await s.declarations.declare('crm', parse([...decl(ASSIGNED).events, ...decl(OVERDUE).events]));
+    for (const r of [...s.messaging.rules]) await s.rules.remove(r.id);
+    expect(s.messaging.rules).toHaveLength(0);
+
+    const one = await s.seeder.restore('op-1', ASSIGNED);
+    expect(one.restored.map((r) => r.eventKey)).toEqual([ASSIGNED]);
     expect(rulesOf(s, ASSIGNED)).toHaveLength(1);
+    expect(rulesOf(s, ASSIGNED)[0]).toMatchObject({ createdBy: 'op-1', version: 1 });
+    expect(rulesOf(s, OVERDUE)).toHaveLength(0);
+    expect((await s.seeder.restore('op-1', ASSIGNED)).restored).toEqual([]);
+
+    const all = await s.seeder.restore('op-1');
+    expect(all.restored.map((r) => r.eventKey)).toEqual([OVERDUE]);
+    expect((await s.seeder.restore('op-1')).restored).toEqual([]);
+    expect(s.messaging.rules).toHaveLength(2);
+    // restaurada, vuelve a ser una regla normal: un nuevo borrado también se respeta
+    await s.rules.remove(rulesOf(s, ASSIGNED)[0]?.id as string);
+    await s.seeder.seedRules(ASSIGNED);
+    expect(rulesOf(s, ASSIGNED)).toHaveLength(0);
+  });
+
+  it('restore también crea las que nunca se sembraron y no toca las existentes ni eventos inexistentes', async () => {
+    const s = buildServices({ SEED_DEFAULT_RULES: 'false' });
+    await addEvent(s, { key: ASSIGNED });
+    expect((await s.seeder.restore('op')).restored.map((r) => r.eventKey)).toEqual([ASSIGNED]);
+    const edited = s.messaging.rules[0];
+    if (edited) edited.content = { text: 'mío' };
+    expect((await s.seeder.restore('op')).restored).toEqual([]);
+    expect(s.messaging.rules[0]?.content).toEqual({ text: 'mío' });
   });
 
   it('SEED_DEFAULT_RULES=false no siembra nada', async () => {

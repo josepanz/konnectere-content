@@ -136,6 +136,8 @@ export class RuleService {
 
   async remove(id: string): Promise<void> {
     if (!(await this.repo.deleteRule(id))) throw new NotFoundException('Regla no encontrada');
+    // Si era una regla por defecto, queda marcada como borrada a propósito: no se vuelve a sembrar.
+    await this.repo.markRuleSeedDeleted(id);
   }
 
   /** Copia inactiva de la regla (para editar sin tocar la original). */

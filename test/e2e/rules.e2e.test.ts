@@ -441,4 +441,36 @@ describe('reglas por defecto de crm', () => {
       actionUrl: '/crm/deals/5',
     });
   });
+
+  it('borrar una regla sembrada se respeta y POST /admin/rules/defaults/restore la restaura una vez', async () => {
+    const t = await boot({ SEED_DEFAULT_RULES: 'true' });
+    const admin = as(t, SIDS.admin);
+    await declare(t, ['crm.deal.assigned']).expect(200);
+    const id = (await admin.get('/admin/rules')).body.items[0].id as string;
+    await admin.del(`/admin/rules/${id}`).expect(204);
+    await declare(t, ['crm.deal.assigned']).expect(200);
+    expect((await admin.get('/admin/rules')).body.items).toHaveLength(0);
+
+    expect((await as(t, SIDS.reader).post('/admin/rules/defaults/restore').send({})).status).toBe(
+      403,
+    );
+    expect(
+      (await admin.post('/admin/rules/defaults/restore').send({ eventKey: 'x.y' })).status,
+    ).toBe(404);
+    expect((await admin.post('/admin/rules/defaults/restore').send({ foo: 1 })).status).toBe(400);
+    const restored = await admin
+      .post('/admin/rules/defaults/restore')
+      .send({ eventKey: 'crm.deal.assigned' });
+    expect(restored.status).toBe(200);
+    expect(restored.body.restored).toEqual([
+      expect.objectContaining({
+        eventKey: 'crm.deal.assigned',
+        seedKey: 'crm.deal.assigned:notify-assignee',
+      }),
+    ]);
+    expect((await admin.post('/admin/rules/defaults/restore').send({})).body.restored).toEqual([]);
+    const items = (await admin.get('/admin/rules')).body.items as { createdBy: string }[];
+    expect(items).toHaveLength(1);
+    expect(items[0]?.createdBy).toBe('admin-1');
+  });
 });

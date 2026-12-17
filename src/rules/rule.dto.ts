@@ -197,3 +197,7 @@ export const knownUsersQuerySchema = z.object({
   q: z.string().max(100).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
+
+export const restoreDefaultsSchema = z
+  .object({ eventKey: z.string().regex(EVENT_KEY).optional() })
+  .strict();

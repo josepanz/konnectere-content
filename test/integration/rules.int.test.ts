@@ -222,10 +222,12 @@ describe.skipIf(!enabled)('motor de reglas (Postgres real)', () => {
     expect(await repo.findRuleSeed(eventKey, 'k')).toBeNull();
     const a = await repo.createRule(rule({ eventKey }));
     await repo.setRuleSeed(eventKey, 'k', a.id);
-    expect(await repo.findRuleSeed(eventKey, 'k')).toBe(a.id);
+    expect(await repo.findRuleSeed(eventKey, 'k')).toMatchObject({ ruleId: a.id, deletedAt: null });
+    await repo.markRuleSeedDeleted(a.id);
+    expect((await repo.findRuleSeed(eventKey, 'k'))?.deletedAt).toBeInstanceOf(Date);
     const b = await repo.createRule(rule({ eventKey }));
     await repo.setRuleSeed(eventKey, 'k', b.id);
-    expect(await repo.findRuleSeed(eventKey, 'k')).toBe(b.id);
+    expect(await repo.findRuleSeed(eventKey, 'k')).toMatchObject({ ruleId: b.id, deletedAt: null });
     await repo.deleteRule(a.id);
     await repo.deleteRule(b.id);
   });
