@@ -20,6 +20,10 @@ export interface PurgeReport {
   expiredContent: number;
   readNotifications: number;
   devices: number;
+  /** Emisiones de eventos terminadas más viejas que `EVENT_EMISSION_RETENTION_DAYS`. */
+  emissions: number;
+  /** Ventanas de throttle vencidas. */
+  throttles: number;
 }
 
 @Injectable()
@@ -58,6 +62,8 @@ export class PurgeService implements OnApplicationBootstrap, OnModuleDestroy {
       expiredContent: 0,
       readNotifications: 0,
       devices: 0,
+      emissions: 0,
+      throttles: 0,
     };
     report.ran = await this.repo.tryWithAdvisoryLock(PURGE_LOCK_ID, async () => {
       report.expiredContent = await this.repo.purgeExpiredContent(now);
@@ -68,10 +74,14 @@ export class PurgeService implements OnApplicationBootstrap, OnModuleDestroy {
       report.devices = await this.messaging.purgeDevices(
         new Date(now.getTime() - this.config.messaging.devices.retentionDays * 86_400_000),
       );
+      report.emissions = await this.messaging.purgeEmissions(
+        new Date(now.getTime() - this.config.messaging.rules.emissionRetentionDays * 86_400_000),
+      );
+      report.throttles = await this.messaging.purgeThrottles(now);
     });
     if (report.ran) {
       this.logger.log(
-        `Purga: ${report.expiredContent} contenido(s) AUDIT vencido(s), ${report.readNotifications} notificación(es) leída(s), ${report.devices} dispositivo(s) vencido(s)`,
+        `Purga: ${report.expiredContent} contenido(s) AUDIT vencido(s), ${report.readNotifications} notificación(es) leída(s), ${report.devices} dispositivo(s) vencido(s), ${report.emissions} emisión(es) de eventos, ${report.throttles} ventana(s) de throttle`,
       );
     }
     return report;
