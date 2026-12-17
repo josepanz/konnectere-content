@@ -1,3 +1,13 @@
+## [1.8.0-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.7.0...v1.8.0-beta.1) (2026-12-17)
+
+### Features
+
+* **config:** variables del motor de reglas y alias de source ([74a6f94](https://github.com/josepanz/konnectere-content/commit/74a6f94579c5453bfcc28c705e8dc1a176dfbbc5))
+* **db:** modelo y migración aditiva del motor de reglas de notificación ([b4fc265](https://github.com/josepanz/konnectere-content/commit/b4fc265e8d5d4ea966bfbabf8a0ca82bf6abd4af))
+* **rules:** destinatarios, entrega, emisión idempotente con cola, API admin y M2M ([5d520aa](https://github.com/josepanz/konnectere-content/commit/5d520aa41228610b1653d29d2241d9d0d55686bc))
+* **rules:** evaluador de condiciones, render de variables con escape y redacción de contexto ([9172a9f](https://github.com/josepanz/konnectere-content/commit/9172a9f4b2669c166b385f9603277d7f19216c57))
+* **rules:** persistencia de reglas, emisiones, throttle y usuarios conocidos ([17ef005](https://github.com/josepanz/konnectere-content/commit/17ef005096e5436e796d8040efc6f6312da6b16f))
+
 ## [1.7.0](https://github.com/josepanz/konnectere-content/compare/v1.6.0...v1.7.0) (2026-12-13)
 
 ### Features

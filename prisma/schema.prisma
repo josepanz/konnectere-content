@@ -54,6 +54,16 @@ enum PushKind {
   FCM
 }
 
+/// Estado de una emisión de evento. QUEUED/PROCESSING son transitorios (cola con reclamo condicional).
+enum EmissionStatus {
+  QUEUED
+  PROCESSING
+  PROCESSED
+  PARTIAL
+  FAILED
+  NO_RULES
+}
+
 /// Marca (branding) de los emails: cabecera, pie y colores.
 model Layout {
   id              String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
@@ -204,6 +214,8 @@ model KnownUser {
   tenantId    String?
   groupId     String?
   unitId      String?
+  /// Nombre de usuario de la última sesión (sólo para el buscador de personas del editor de reglas).
+  username    String?
   lastSeenAt  DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([tenantId, groupId, unitId])
@@ -323,6 +335,11 @@ model EventDefinition {
   /// Sembrado por el sistema: no se puede borrar.
   system          Boolean   @default(false)
   defaultChannels Channel[]
+  /// Servicio productor dueño del evento (id M2M o su alias); null = sistema u operador.
+  source          String?
+  /// Campos del contexto del evento: `[{path, type, label, sample?}]` (UI y validación de reglas).
+  contextSchema   Json      @default("[]")
+  resourceType    String?
   /// `{ email?: templateKey, sms?: ..., push?: ..., inbox?: ... }`; por defecto, la propia clave del evento.
   templates       Json      @default("{}")
   active          Boolean   @default(true)
@@ -340,6 +357,7 @@ model EventDefinition {
   checksum        String?
   changeSignature String?   @map("change_signature")
 
+  @@index([source])
   @@map("event_definition")
 }
 
@@ -376,4 +394,95 @@ model KnownDevice {
   @@unique([userId, fingerprintHash])
   @@index([lastSeenAt])
   @@map("known_device")
+}
+
+/// Regla de notificación: qué hacer (a quién, por qué canales, con qué texto y acción) cuando se emite un evento.
+model NotificationRule {
+  id                String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// Clave de `EventDefinition.key` (relación lógica, sin FK: el evento puede declararse después).
+  eventKey          String
+  name              String
+  description       String?
+  active            Boolean   @default(true)
+  /// Orden de evaluación y de visualización (menor primero).
+  priority          Int       @default(100)
+  /// Árbol de condiciones `{all|any|not|path,op,value}`; null = siempre.
+  conditions        Json?
+  /// Especificaciones de destinatarios (users | permission | context | target); resultado = unión.
+  recipients        Json      @default("[]")
+  excludeActor      Boolean   @default(true)
+  excludeUserIds    String[]  @default([])
+  /// Vacío = canales por defecto del evento.
+  channels          Channel[] @default([])
+  templateOverrides Json?
+  /// Contenido inline `{subject?, text?}` con `{{variables}}`.
+  content           Json?
+  /// `{label?, urlTemplate?, linkTemplate?}`.
+  action            Json?
+  category          String?
+  severity          Severity?
+  /// `{windowSeconds, key: 'recipient' | 'recipient+resource'}`.
+  throttle          Json?
+  version           Int       @default(1)
+  createdBy         String
+  updatedBy         String
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
+  auditCreatedAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  auditCreatedBy    String?   @map("created_by")
+  lastChangedAt     DateTime? @map("last_changed_at") @db.Timestamptz(3)
+  lastChangedBy     String?   @map("last_changed_by")
+  changedReason     String?   @map("changed_reason")
+  audVersion        Int       @default(1) @map("aud_version")
+  checksum          String?
+  changeSignature   String?   @map("change_signature")
+
+  @@index([eventKey, active, priority])
+  @@map("notification_rule")
+}
+
+/// Ledger de ejecución de eventos emitidos por los productores (no auditado por trigger: alto volumen, con retención).
+model EventEmission {
+  id             String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  source         String
+  eventKey       String
+  idempotencyKey String
+  actorId        String?
+  resourceType   String?
+  resourceId     String?
+  /// Contexto redactado y acotado (nunca el original).
+  context        Json           @default("{}")
+  /// Entrada completa para procesar (cola/reintento); se borra al terminar.
+  pendingInput   Json?
+  occurredAt     DateTime       @db.Timestamptz(3)
+  receivedAt     DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
+  status         EmissionStatus @default(PROCESSING)
+  rulesMatched   Int            @default(0)
+  recipients     Int            @default(0)
+  /// `{canal: {sent, skipped, failed}}`.
+  deliveries     Json           @default("{}")
+  /// Por regla evaluada: condiciones, destinatarios por especificación, entregas y advertencias.
+  evaluation     Json           @default("[]")
+  error          String?
+  traceId        String?
+
+  @@unique([source, idempotencyKey])
+  @@index([eventKey, receivedAt(sort: Desc)])
+  @@index([resourceType, resourceId])
+  @@index([source, receivedAt(sort: Desc)])
+  @@index([status, updatedAt])
+  @@index([receivedAt])
+  @@map("event_emission")
+}
+
+/// Ventana de throttle por regla y destinatario (clave `userId` o `userId|resourceId`).
+model RuleThrottle {
+  ruleId    String   @db.Uuid
+  key       String
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@id([ruleId, key])
+  @@index([expiresAt])
+  @@map("rule_throttle")
 }

@@ -14,9 +14,18 @@ import {
   type NewBroadcast,
   type NewEvent,
   type PreferenceRecord,
+  type Versioned,
 } from '../../src/repository/messaging.repository.js';
-
-type Versioned<T> = T | 'conflict' | null;
+import type { ChannelKey } from '../../src/repository/content.repository.js';
+import type {
+  EmissionFilter,
+  EmissionRecord,
+  EmissionResult,
+  NewEmission,
+  NewRule,
+  RulePatch,
+  RuleRecord,
+} from '../../src/rules/rule.types.js';
 
 const newest = <T extends { createdAt: Date; id: string }>(rows: T[], cursor?: Cursor): T[] =>
   rows
@@ -38,6 +47,9 @@ export class MemoryMessagingRepository extends MessagingRepository {
   events: EventRecord[] = [];
   prefs = new Map<string, PreferenceRecord[]>();
   devices = new Map<string, { hash: string; label: string | null; lastSeenAt: Date }[]>();
+  rules: RuleRecord[] = [];
+  emissions: EmissionRecord[] = [];
+  throttles = new Map<string, Date>();
   private tick = 0;
 
   private now(): Date {
@@ -218,6 +230,9 @@ export class MemoryMessagingRepository extends MessagingRepository {
     if (this.events.some((e) => e.key === input.key)) return Promise.resolve(null);
     const record: EventRecord = {
       ...input,
+      source: input.source ?? null,
+      contextSchema: input.contextSchema ?? [],
+      resourceType: input.resourceType ?? null,
       system: input.system ?? false,
       id: randomUUID(),
       version: 1,
@@ -247,7 +262,191 @@ export class MemoryMessagingRepository extends MessagingRepository {
     return Promise.resolve(this.events.length < before);
   }
 
+  // ---- reglas ----
+  createRule(input: NewRule) {
+    const record: RuleRecord = {
+      ...input,
+      id: randomUUID(),
+      version: 1,
+      updatedBy: input.createdBy,
+      createdAt: this.now(),
+      updatedAt: this.now(),
+    };
+    this.rules.push(record);
+    return Promise.resolve(record);
+  }
+  findRule(id: string) {
+    return Promise.resolve(this.rules.find((r) => r.id === id) ?? null);
+  }
+  private ordered(rows: RuleRecord[]) {
+    return [...rows].sort(
+      (a, b) =>
+        a.priority - b.priority ||
+        a.createdAt.getTime() - b.createdAt.getTime() ||
+        (a.id < b.id ? -1 : 1),
+    );
+  }
+  listRules(f: { eventKey?: string; active?: boolean }) {
+    return Promise.resolve(
+      this.ordered(
+        this.rules.filter(
+          (r) =>
+            (!f.eventKey || r.eventKey === f.eventKey) &&
+            (f.active === undefined || r.active === f.active),
+        ),
+      ).sort((a, b) => a.eventKey.localeCompare(b.eventKey)),
+    );
+  }
+  listActiveRules(eventKey: string, limit: number) {
+    return Promise.resolve(
+      this.ordered(this.rules.filter((r) => r.eventKey === eventKey && r.active)).slice(0, limit),
+    );
+  }
+  updateRule(id: string, patch: RulePatch, expected: number | undefined, actor: string) {
+    const found = this.rules.find((r) => r.id === id);
+    return Promise.resolve(this.bump(found, expected, actor, (r) => Object.assign(r, patch)));
+  }
+  deleteRule(id: string) {
+    const before = this.rules.length;
+    this.rules = this.rules.filter((r) => r.id !== id);
+    return Promise.resolve(this.rules.length < before);
+  }
+  countRulesByEvent() {
+    const out = new Map<string, { total: number; active: number }>();
+    for (const r of this.rules) {
+      const entry = out.get(r.eventKey) ?? { total: 0, active: 0 };
+      entry.total += 1;
+      if (r.active) entry.active += 1;
+      out.set(r.eventKey, entry);
+    }
+    return Promise.resolve(out);
+  }
+  claimThrottle(ruleId: string, keys: readonly string[], windowMs: number, now: Date) {
+    const allowed: string[] = [];
+    for (const key of keys) {
+      const id = `${ruleId}|${key}`;
+      const expires = this.throttles.get(id);
+      if (!expires || expires <= now) {
+        this.throttles.set(id, new Date(now.getTime() + windowMs));
+        allowed.push(key);
+      }
+    }
+    return Promise.resolve(allowed);
+  }
+  purgeThrottles(now: Date) {
+    let count = 0;
+    for (const [key, expires] of this.throttles) {
+      if (expires < now) {
+        this.throttles.delete(key);
+        count += 1;
+      }
+    }
+    return Promise.resolve(count);
+  }
+
+  // ---- emisiones ----
+  insertEmission(input: NewEmission) {
+    const existing = this.emissions.find(
+      (e) => e.source === input.source && e.idempotencyKey === input.idempotencyKey,
+    );
+    if (existing) return Promise.resolve({ record: existing, created: false });
+    const record: EmissionRecord = {
+      ...input,
+      id: randomUUID(),
+      receivedAt: this.now(),
+      updatedAt: this.now(),
+      rulesMatched: 0,
+      recipients: 0,
+      deliveries: {},
+      evaluation: [],
+      error: null,
+    };
+    this.emissions.push(record);
+    return Promise.resolve({ record, created: true });
+  }
+  findEmission(id: string) {
+    return Promise.resolve(this.emissions.find((e) => e.id === id) ?? null);
+  }
+  listEmissions(f: EmissionFilter) {
+    const rows = this.emissions.filter(
+      (e) =>
+        (!f.eventKey || e.eventKey === f.eventKey) &&
+        (!f.source || e.source === f.source) &&
+        (!f.status || e.status === f.status) &&
+        (!f.resourceType || e.resourceType === f.resourceType) &&
+        (!f.resourceId || e.resourceId === f.resourceId) &&
+        (!f.from || e.receivedAt >= f.from) &&
+        (!f.to || e.receivedAt <= f.to),
+    );
+    const sorted = [...rows].sort(
+      (a, b) => b.receivedAt.getTime() - a.receivedAt.getTime() || (a.id < b.id ? 1 : -1),
+    );
+    const cursor = f.cursor;
+    return Promise.resolve(
+      sorted
+        .filter(
+          (r) =>
+            !cursor ||
+            r.receivedAt < cursor.createdAt ||
+            (r.receivedAt.getTime() === cursor.createdAt.getTime() && r.id < cursor.id),
+        )
+        .slice(0, f.limit),
+    );
+  }
+  queueEmission(id: string, rulesMatched: number, recipients: number) {
+    const e = this.emissions.find((x) => x.id === id);
+    const ok = !!e && e.status === 'PROCESSING';
+    if (ok) Object.assign(e, { status: 'QUEUED', rulesMatched, recipients, updatedAt: this.now() });
+    return Promise.resolve(ok);
+  }
+  claimEmission(id: string) {
+    const e = this.emissions.find((x) => x.id === id);
+    const ok = !!e && e.status === 'QUEUED';
+    if (ok) Object.assign(e, { status: 'PROCESSING', updatedAt: this.now() });
+    return Promise.resolve(ok);
+  }
+  listQueuedEmissionIds(limit: number) {
+    return Promise.resolve(
+      this.emissions
+        .filter((e) => e.status === 'QUEUED')
+        .slice(0, limit)
+        .map((e) => e.id),
+    );
+  }
+  finishEmission(id: string, result: EmissionResult) {
+    const e = this.emissions.find((x) => x.id === id && x.status === 'PROCESSING');
+    if (e) {
+      Object.assign(e, result, {
+        error: result.error ?? null,
+        pendingInput: null,
+        updatedAt: this.now(),
+      });
+    }
+    return Promise.resolve();
+  }
+  requeueStuckEmissions(before: Date) {
+    const rows = this.emissions.filter((e) => e.status === 'PROCESSING' && e.updatedAt < before);
+    for (const e of rows) e.status = 'QUEUED';
+    return Promise.resolve(rows.length);
+  }
+  purgeEmissions(before: Date) {
+    const count = this.emissions.length;
+    this.emissions = this.emissions.filter(
+      (e) => !(e.receivedAt < before && !['QUEUED', 'PROCESSING'].includes(e.status)),
+    );
+    return Promise.resolve(count - this.emissions.length);
+  }
+
   // ---- preferencias y dispositivos ----
+  listDisabledChannels(eventKey: string, userIds: readonly string[]) {
+    const out: { userId: string; channel: ChannelKey }[] = [];
+    for (const userId of userIds) {
+      for (const p of this.prefs.get(userId) ?? []) {
+        if (p.eventKey === eventKey && !p.enabled) out.push({ userId, channel: p.channel });
+      }
+    }
+    return Promise.resolve(out);
+  }
   listPreferences(userId: string) {
     return Promise.resolve([...(this.prefs.get(userId) ?? [])]);
   }

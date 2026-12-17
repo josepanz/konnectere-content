@@ -53,7 +53,14 @@ describe('PurgeService', () => {
     await s.repo.markRead('u', oldRead?.id as string, new Date(Date.now() - 40 * DAY));
     await s.repo.markRead('u', recentRead?.id as string, new Date(Date.now() - 5 * DAY));
     const report = await purge.run();
-    expect(report).toEqual({ ran: true, expiredContent: 1, readNotifications: 1, devices: 0 });
+    expect(report).toEqual({
+      ran: true,
+      expiredContent: 1,
+      readNotifications: 1,
+      devices: 0,
+      emissions: 0,
+      throttles: 0,
+    });
     expect(s.repo.messages).toHaveLength(2);
     expect(s.repo.messages.find((m) => m.idempotencyKey === 'k-expired')?.contentEnc).toBeNull();
     expect(s.repo.messages.find((m) => m.idempotencyKey === 'k-fresh')?.contentEnc).toBe('y');
@@ -69,6 +76,8 @@ describe('PurgeService', () => {
       expiredContent: 0,
       readNotifications: 0,
       devices: 0,
+      emissions: 0,
+      throttles: 0,
     });
     expect(s.repo.messages.find((m) => m.id === expired.id)?.contentEnc).toBe('x');
     expect(PURGE_LOCK_ID).toBeGreaterThan(0);

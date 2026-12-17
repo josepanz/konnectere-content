@@ -204,6 +204,16 @@ export interface UserSelector {
   unit?: string;
 }
 
+/** Usuario conocido (buscador de personas del editor de reglas). */
+export interface KnownUserSummary {
+  userId: string;
+  username: string | null;
+  tenantId: string | null;
+  groupId: string | null;
+  unitId: string | null;
+  lastSeenAt: Date;
+}
+
 /** Puerto de persistencia. Implementación real: `PrismaContentRepository`; en tests, una en memoria. */
 export abstract class ContentRepository {
   abstract ping(): Promise<void>;
@@ -285,7 +295,15 @@ export abstract class ContentRepository {
   abstract removePushSubscriptionsByIds(ids: readonly string[]): Promise<void>;
   abstract listPushSubscriptions(userIds: readonly string[]): Promise<PushSubscriptionRecord[]>;
 
-  abstract touchUser(userId: string, permissions: readonly string[]): Promise<void>;
+  abstract touchUser(
+    userId: string,
+    permissions: readonly string[],
+    username?: string | null,
+  ): Promise<void>;
+  /** Búsqueda por id o nombre de usuario (contiene, sin distinguir mayúsculas), más recientes primero. */
+  abstract searchKnownUsers(q: string | undefined, limit: number): Promise<KnownUserSummary[]>;
+  /** Permisos distintos vistos en las sesiones de los usuarios conocidos, ordenados. */
+  abstract listKnownPermissions(): Promise<string[]>;
   /** Usuarios vistos cuyo set de permisos cubre `permission` (o que tienen `platform:admin`). */
   abstract findUserIdsByPermission(permission: string): Promise<string[]>;
   /** Upsert parcial de atributos jerárquicos (sólo las claves presentes). */

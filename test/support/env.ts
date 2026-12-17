@@ -20,6 +20,7 @@ export function testEnv(extra: Record<string, string> = {}): Record<string, stri
     SMS_PROVIDERS: 'log',
     PUSH_PROVIDERS: 'log',
     PURGE_ENABLED: 'false',
+    SEED_DEFAULT_RULES: 'false',
     RATE_LIMIT_MAX: '100000',
     ...extra,
   };

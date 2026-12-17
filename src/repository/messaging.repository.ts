@@ -1,4 +1,14 @@
 import type { ChannelKey, Cursor, SeverityKey } from './content.repository.js';
+import type {
+  ContextField,
+  EmissionFilter,
+  EmissionRecord,
+  EmissionResult,
+  NewEmission,
+  NewRule,
+  RuleRecord,
+  RulePatch,
+} from '../rules/rule.types.js';
 
 export type TargetType = 'ALL' | 'TENANT' | 'GROUP' | 'UNIT' | 'USER';
 export interface Selector {
@@ -107,6 +117,10 @@ export interface EventRecord {
   mandatory: boolean;
   system: boolean;
   defaultChannels: ChannelKey[];
+  /** Servicio productor dueño del evento; null = sistema u operador. */
+  source: string | null;
+  contextSchema: ContextField[];
+  resourceType: string | null;
   /** Clave de plantilla por canal; si falta, se usa la propia clave del evento. */
   templates: Partial<Record<ChannelKey, string>>;
   active: boolean;
@@ -118,8 +132,21 @@ export interface EventRecord {
 }
 export type NewEvent = Omit<
   EventRecord,
-  'id' | 'version' | 'createdAt' | 'updatedAt' | 'updatedBy' | 'system'
-> & { system?: boolean };
+  | 'id'
+  | 'version'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'updatedBy'
+  | 'system'
+  | 'source'
+  | 'contextSchema'
+  | 'resourceType'
+> & {
+  system?: boolean;
+  source?: string | null;
+  contextSchema?: ContextField[];
+  resourceType?: string | null;
+};
 export type EventPatch = Partial<
   Pick<
     EventRecord,
@@ -131,8 +158,13 @@ export type EventPatch = Partial<
     | 'defaultChannels'
     | 'templates'
     | 'active'
+    | 'source'
+    | 'contextSchema'
+    | 'resourceType'
   >
 >;
+
+export type Versioned<T> = T | 'conflict' | null;
 
 export interface PreferenceRecord {
   eventKey: string;
@@ -210,7 +242,57 @@ export abstract class MessagingRepository {
   ): Promise<EventRecord | 'conflict' | null>;
   abstract deleteEvent(id: string): Promise<boolean>;
 
+  // ---- reglas de notificación ----
+  abstract createRule(input: NewRule): Promise<RuleRecord>;
+  abstract findRule(id: string): Promise<RuleRecord | null>;
+  abstract listRules(filter: { eventKey?: string; active?: boolean }): Promise<RuleRecord[]>;
+  /** Reglas activas del evento, por prioridad (menor primero) y luego por alta. */
+  abstract listActiveRules(eventKey: string, limit: number): Promise<RuleRecord[]>;
+  abstract updateRule(
+    id: string,
+    patch: RulePatch,
+    expectedVersion: number | undefined,
+    actor: string,
+  ): Promise<Versioned<RuleRecord>>;
+  abstract deleteRule(id: string): Promise<boolean>;
+  /** Cantidad de reglas (totales y activas) por clave de evento. */
+  abstract countRulesByEvent(): Promise<Map<string, { total: number; active: number }>>;
+  /**
+   * Reserva la ventana de throttle para cada clave: devuelve las claves que NO estaban dentro de una ventana vigente
+   * (y deja la ventana abierta hasta `now + windowMs`).
+   */
+  abstract claimThrottle(
+    ruleId: string,
+    keys: readonly string[],
+    windowMs: number,
+    now: Date,
+  ): Promise<string[]>;
+  abstract purgeThrottles(now: Date): Promise<number>;
+
+  // ---- emisiones de eventos ----
+  /** Inserta; si `(source, idempotencyKey)` ya existe devuelve la existente con `created: false`. */
+  abstract insertEmission(
+    input: NewEmission,
+  ): Promise<{ record: EmissionRecord; created: boolean }>;
+  abstract findEmission(id: string): Promise<EmissionRecord | null>;
+  abstract listEmissions(filter: EmissionFilter): Promise<EmissionRecord[]>;
+  /** PROCESSING -> QUEUED (volumen grande: lo procesa el job). `false` si dejó de estar PROCESSING. */
+  abstract queueEmission(id: string, rulesMatched: number, recipients: number): Promise<boolean>;
+  /** QUEUED -> PROCESSING de forma atómica; `false` si otro ya lo tomó. */
+  abstract claimEmission(id: string): Promise<boolean>;
+  abstract listQueuedEmissionIds(limit: number): Promise<string[]>;
+  /** Cierra una emisión PROCESSING y borra su entrada pendiente. */
+  abstract finishEmission(id: string, result: EmissionResult): Promise<void>;
+  /** PROCESSING no actualizado desde `before` (el proceso cayó) vuelve a QUEUED. */
+  abstract requeueStuckEmissions(before: Date): Promise<number>;
+  abstract purgeEmissions(before: Date): Promise<number>;
+
   // ---- preferencias de canal ----
+  /** Canales que cada usuario desactivó para el evento (sólo los `enabled = false`). */
+  abstract listDisabledChannels(
+    eventKey: string,
+    userIds: readonly string[],
+  ): Promise<{ userId: string; channel: ChannelKey }[]>;
   abstract listPreferences(userId: string): Promise<PreferenceRecord[]>;
   abstract setPreferences(userId: string, items: readonly PreferenceRecord[]): Promise<void>;
 
