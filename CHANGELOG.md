@@ -1,3 +1,15 @@
+## [1.9.1-next.1](https://github.com/josepanz/konnectere-content/compare/v1.9.0...v1.9.1-next.1) (2026-12-18)
+
+### Bug Fixes
+
+* **docker:** invalidar a diario la capa apk upgrade con OS_PATCH_EPOCH ([a791c41](https://github.com/josepanz/konnectere-content/commit/a791c417a7e25ef9bf30c453dcdadb167c2738a6))
+
+## [1.9.1-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.9.0...v1.9.1-beta.1) (2026-12-18)
+
+### Bug Fixes
+
+* **docker:** invalidar a diario la capa apk upgrade con OS_PATCH_EPOCH ([a791c41](https://github.com/josepanz/konnectere-content/commit/a791c417a7e25ef9bf30c453dcdadb167c2738a6))
+
 ## [1.9.0](https://github.com/josepanz/konnectere-content/compare/v1.8.0...v1.9.0) (2026-12-17)
 
 ### Features

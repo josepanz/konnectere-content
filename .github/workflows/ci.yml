@@ -1,3 +1,4 @@
+# konnectere:keep - ci.yml propio de content: jobs extra (e2e S3/MinIO, compat-previous con la imagen anterior, image-smoke) que la plantilla no tiene.
 # Plantilla Konnectere: CI para BFFs (NestJS). Copiada por scripts/sync-templates.mjs.
 # Minutos de Actions (plan Free): PRs y ramas largas únicamente (sin duplicar push+PR), `verify` corre siempre (también en cambios solo-docs),
 # se cancela la corrida anterior de la misma ref y el cache de pnpm viene de setup-node.

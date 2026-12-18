@@ -1,6 +1,7 @@
 # Integración contra Postgres real (sin skips): aplica las migraciones y corre los tests con Prisma 7 + Postgres,
-# incluida la auditoría de datos (`auditPrisma`, trigger, redacción, outbox). Vive en su propio workflow para que
-# `scripts/sync-templates.mjs` (que reescribe ci.yml) no lo pise.
+# incluida la auditoría de datos (`auditPrisma`, trigger, redacción, outbox). Requiere en package.json los scripts
+# `prisma:generate`, `db:migrate` (prisma migrate deploy) y `test:integration`. Si el repo necesita cambios propios,
+# agregar el marcador `konnectere:keep` en este archivo y `sync-templates` ya no lo sobrescribe.
 name: Integration
 
 on:
@@ -34,6 +35,9 @@ jobs:
     env:
       DATABASE_URL: postgresql://test:test@127.0.0.1:5432/test
       TEST_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/test
+      KNX_AUDIT_PG_URL: postgresql://test:test@127.0.0.1:5432/test
+      # En CI la falta de la base es un error, nunca un skip silencioso.
+      KNX_AUDIT_REQUIRE_PG: 'true'
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
