@@ -155,6 +155,8 @@ docker:
   variables:
     IMAGE: $CI_REGISTRY_IMAGE
   script:
+    # Fecha UTC del día: invalida a diario la capa `apk upgrade` de los Dockerfile (ADR 0014); las demás capas siguen en caché.
+    - export OS_PATCH_EPOCH="$(date -u +%Y%m%d)"
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - '[ -n "${VERSION:-}" ] || { echo "Falta VERSION (dotenv del job release)"; exit 1; }'
     # Tags por canal (sin tags por nombre de rama): master -> latest, qa -> next, develop -> beta; siempre la versión.
@@ -171,14 +173,14 @@ docker:
       TARGET_ARGS=""
       TARGET_ARGS="--target runtime"
       # shellcheck disable=SC2086
-      docker build $SECRET_ARGS $TARGET_ARGS -t "$IMAGE:$VERSION" -t "$IMAGE:$CHANNEL" .
+      docker build $SECRET_ARGS $TARGET_ARGS --build-arg "OS_PATCH_EPOCH=$OS_PATCH_EPOCH" -t "$IMAGE:$VERSION" -t "$IMAGE:$CHANNEL" .
     - docker push --all-tags "$IMAGE"
     # Imagen de migraciones de Prisma (target `migrate`, ADR 0013): mismos tags, nombre `$IMAGE-migrate`.
     - |
       SECRET_ARGS=""
       [ -z "${NODE_AUTH_TOKEN:-}" ] || SECRET_ARGS="--secret id=npm_token,env=NODE_AUTH_TOKEN"
       # shellcheck disable=SC2086
-      docker build $SECRET_ARGS --target migrate -t "$IMAGE-migrate:$VERSION" -t "$IMAGE-migrate:$CHANNEL" .
+      docker build $SECRET_ARGS --target migrate --build-arg "OS_PATCH_EPOCH=$OS_PATCH_EPOCH" -t "$IMAGE-migrate:$VERSION" -t "$IMAGE-migrate:$CHANNEL" .
     - docker push --all-tags "$IMAGE-migrate"
   rules:
     - if: $CI_COMMIT_BRANCH =~ /^(master|qa|develop)$/ && $DOCKER_BUILD == "true"
