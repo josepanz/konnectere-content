@@ -51,6 +51,9 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Fecha UTC del día: invalida a diario la capa `apk upgrade` de los Dockerfile (ADR 0014); las demás capas siguen en caché.
+      - id: epoch
+        run: echo "value=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@v6
         with:
@@ -74,6 +77,8 @@ jobs:
           platforms: linux/amd64
           cache-from: type=gha,scope=runtime
           cache-to: type=gha,scope=runtime,mode=max
+          build-args: |
+            OS_PATCH_EPOCH=${{ steps.epoch.outputs.value }}
           secrets: |
             npm_token=${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
       - name: Trivy image imagen (SARIF)
@@ -127,6 +132,8 @@ jobs:
           cache-to: type=gha,scope=runtime,mode=max
           sbom: true
           provenance: mode=max
+          build-args: |
+            OS_PATCH_EPOCH=${{ steps.epoch.outputs.value }}
           secrets: |
             npm_token=${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
       # No disponible en repos privados de cuentas de usuario: no debe romper la publicación de la imagen.
@@ -160,6 +167,8 @@ jobs:
           platforms: linux/amd64
           cache-from: type=gha,scope=migrate
           cache-to: type=gha,scope=migrate,mode=max
+          build-args: |
+            OS_PATCH_EPOCH=${{ steps.epoch.outputs.value }}
           secrets: |
             npm_token=${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
       - name: Trivy image imagen de migraciones (SARIF)
@@ -213,6 +222,8 @@ jobs:
           cache-to: type=gha,scope=migrate,mode=max
           sbom: true
           provenance: mode=max
+          build-args: |
+            OS_PATCH_EPOCH=${{ steps.epoch.outputs.value }}
           secrets: |
             npm_token=${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
       - uses: actions/attest-build-provenance@v4
