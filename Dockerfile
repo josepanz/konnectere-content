@@ -74,7 +74,10 @@ fs.writeFileSync('package.json',JSON.stringify({name:'migrate',version:'0.0.0',p
 # trae HIGH de Trivy image); se aplana en una sola capa. `apk upgrade` aplica los parches del SO publicados después de la
 # imagen base (sólo paquetes con fix) ---
 FROM node:${NODE_VERSION}-alpine AS rootfs
-RUN apk upgrade --no-cache \
+# OS_PATCH_EPOCH (fecha UTC que pasa el CI) invalida esta capa a diario: sin él la caché de buildx reusaría el `apk upgrade` viejo.
+ARG OS_PATCH_EPOCH=0
+RUN echo "os-patch ${OS_PATCH_EPOCH}" \
+    && apk upgrade --no-cache \
     && apk add --no-cache tini \
     && rm -rf /usr/local/lib/node_modules /usr/local/include /usr/local/bin/npm /usr/local/bin/npx \
               /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* /tmp/* /var/cache/apk/*
