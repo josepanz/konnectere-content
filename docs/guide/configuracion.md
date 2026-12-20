@@ -162,12 +162,13 @@ Una entrega que falla con todos los proveedores queda `UNAVAILABLE` (reintentabl
 
 ## 14. Build args de la imagen
 
-| Build arg      | Default   | Descripción                                                                                                                                                                        |
-| -------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_VERSION` | `24`      | Imagen base.                                                                                                                                                                       |
-| `PNPM_VERSION` | `12.29.0` | pnpm del build.                                                                                                                                                                    |
-| `MODULE_ID`    | `content` | Usado por el `HEALTHCHECK` (`/api/<MODULE_ID>/v1/health`).                                                                                                                         |
-| `WITH_FCM`     | `false`   | Incluye `firebase-admin` (dependencia opcional, cientos de MB). Sin esto, `PUSH_PROVIDERS=fcm` falla al primer envío. Imagen de ejemplo: `docker build --build-arg WITH_FCM=true`. |
+| Build arg      | Default   | Descripción                                                                                                                                                                                                                                    |
+| -------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_VERSION` | `24`      | Imagen base.                                                                                                                                                                                                                                   |
+| `PNPM_VERSION` | `12.29.0` | pnpm del build.                                                                                                                                                                                                                                |
+| `MODULE_ID`    | `content` | Usado por el `HEALTHCHECK` (`/api/<MODULE_ID>/v1/health`).                                                                                                                                                                                     |
+| `WITH_FCM`     | `false`   | Incluye `firebase-admin` (dependencia opcional, cientos de MB). Sin esto, `PUSH_PROVIDERS=fcm` falla al primer envío. Imagen de ejemplo: `docker build --build-arg WITH_FCM=true`. Instala todas las opcionales (también OpenTelemetry).       |
+| `WITH_OTEL`    | `false`   | Incluye `@opentelemetry/*` para poder arrancar con `OTEL_ENABLED=true` ([observabilidad](https://github.com/josepanz/konnectere-platform/blob/develop/docs/guide/observabilidad.md)). Instala todas las opcionales (también `firebase-admin`). |
 
 Token para dependencias privadas: `NPM_TOKEN` como secret de build. No queda en la imagen.
 
