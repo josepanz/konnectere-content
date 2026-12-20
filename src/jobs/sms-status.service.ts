@@ -5,7 +5,7 @@ import type { SmsDeliveryStatus } from '../channels/types.js';
 import { APP_CONFIG, type AppConfig } from '../config/app-config.js';
 import { ContentRepository, type MessageRecord } from '../repository/content.repository.js';
 
-export const SMS_STATUS_LOCK_ID = 7_340_114;
+export const SMS_STATUS_LOCK_ID = 7_340_116;
 
 /** Estado de entrega de SMS: consulta periódica al proveedor y webhook; ambos actualizan el ledger. */
 @Injectable()

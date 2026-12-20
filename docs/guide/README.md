@@ -15,6 +15,7 @@ Base de la API: `/api/content/v1`. Puerto local: `3004`.
 | [reglas.md](./reglas.md)                   | Motor de reglas de notificación: destinatarios, condiciones, variables, contrato HTTP admin (reglas, vista previa, ejecuciones), API M2M `emit`/`definitions` y "cómo notificar una acción nueva" paso a paso.                                 |
 | [implementacion.md](./implementacion.md)   | Local (Docker y pnpm), migraciones (ADR 0013), despliegue con kustomize, integración de productores por M2M, alta de un endpoint y decisiones de diseño de la mensajería avanzada (§7).                                                        |
 | [diagramas.md](./diagramas.md)             | Flujo de mensajes y broadcast, ciclo de vida de un mensaje, despacho con fallback, stream SSE, ER desde Prisma y los diagramas 6-13 (broadcast, segmentación, scheduler, imágenes, anuncios, eventos, dispositivo nuevo).                      |
+| [un-solo-proceso.md](./un-solo-proceso.md) | `createApp` / `AppModule` / `loadConfig` exportados (`./app`) para alojar este BFF junto a otros en un mismo proceso (free-tier), y riesgos de convivencia.                                                                                    |
 | [troubleshooting.md](./troubleshooting.md) | Errores reales de configuración, API, entrega, tiempo real, purga y plantillas, más inconsistencias detectadas.                                                                                                                                |
 
 ## Lectura rápida

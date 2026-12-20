@@ -7,7 +7,7 @@ import { DEFAULT_RULES, type DefaultRule, SEED_ACTOR } from './default-rules.js'
 import { deepEqual } from './paths.js';
 import type { RuleRecord } from './rule.types.js';
 
-/** Advisory lock de la siembra (junto a PURGE 7340112, BROADCAST 7340113 y EMISSION 7340114). */
+/** Advisory lock de la siembra (junto a PURGE 7340112, BROADCAST 7340113, EMISSION 7340114 y SMS_STATUS 7340116). */
 export const SEED_LOCK_ID = 7_340_115;
 const LOCK_TRIES = 5;
 const LOCK_WAIT_MS = 100;
