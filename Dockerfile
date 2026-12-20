@@ -10,6 +10,9 @@ ARG MODULE_ID=content
 # Dependencias opcionales pesadas (ej. firebase-admin para push móvil, cientos de MB): por defecto la imagen NO las
 # incluye; para una imagen con ellas: docker build --build-arg WITH_FCM=true -t <repo>:<v>-fcm .
 ARG WITH_FCM=false
+# OpenTelemetry (optionalDependencies @opentelemetry/*): sin esto la imagen no puede arrancar con OTEL_ENABLED=true;
+# para incluirlo: docker build --build-arg WITH_OTEL=true. Cualquiera de los dos flags instala todas las opcionales.
+ARG WITH_OTEL=false
 
 FROM node:${NODE_VERSION}-alpine AS base
 ARG PNPM_VERSION
@@ -43,13 +46,14 @@ RUN --mount=type=secret,id=npm_token \
 # `install --prod` desvincula pero no borra) sólo con dependencias de producción (la CLI de Prisma es devDependency) ---
 FROM base AS prod-deps
 ARG WITH_FCM
+ARG WITH_OTEL
 COPY pnpm-lock.yaml pnpm-workspace.yaml* .npmrc* package.json ./
 RUN --mount=type=secret,id=npm_token \
     --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     if [ -f /run/secrets/npm_token ]; then \
       echo "//npm.pkg.github.com/:_authToken=$(cat /run/secrets/npm_token)" >> /root/.npmrc; \
     fi; \
-    if [ "$WITH_FCM" = "true" ]; then opt=""; else opt="--no-optional"; fi; \
+    if [ "$WITH_FCM" = "true" ] || [ "$WITH_OTEL" = "true" ]; then opt=""; else opt="--no-optional"; fi; \
     pnpm install --frozen-lockfile --prod --ignore-scripts $opt \
     # El cliente generado importa sólo el compilador de consultas de PostgreSQL: se descartan los de otros motores.
     && find node_modules/.pnpm -path '*/@prisma/client/runtime/*' \
