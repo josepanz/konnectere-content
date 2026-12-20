@@ -5,6 +5,13 @@
   "description": "konnectere: servicio de comunicaciones (email, SMS, push) y centro de notificaciones",
   "license": "MIT",
   "type": "module",
+  "exports": {
+    "./app": {
+      "types": "./dist/app.d.ts",
+      "default": "./dist/app.js"
+    },
+    "./package.json": "./package.json"
+  },
   "packageManager": "pnpm@12.29.0",
   "engines": {
     "node": ">=24"
