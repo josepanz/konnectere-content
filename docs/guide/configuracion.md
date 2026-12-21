@@ -162,12 +162,13 @@ Una entrega que falla con todos los proveedores queda `UNAVAILABLE` (reintentabl
 
 ## 14. Build args de la imagen
 
-| Build arg      | Default   | Descripción                                                                                                                                                                        |
-| -------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_VERSION` | `24`      | Imagen base.                                                                                                                                                                       |
-| `PNPM_VERSION` | `12.29.0` | pnpm del build.                                                                                                                                                                    |
-| `MODULE_ID`    | `content` | Usado por el `HEALTHCHECK` (`/api/<MODULE_ID>/v1/health`).                                                                                                                         |
-| `WITH_FCM`     | `false`   | Incluye `firebase-admin` (dependencia opcional, cientos de MB). Sin esto, `PUSH_PROVIDERS=fcm` falla al primer envío. Imagen de ejemplo: `docker build --build-arg WITH_FCM=true`. |
+| Build arg      | Default   | Descripción                                                                                                                                                                                                                                    |
+| -------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_VERSION` | `24`      | Imagen base.                                                                                                                                                                                                                                   |
+| `PNPM_VERSION` | `12.29.0` | pnpm del build.                                                                                                                                                                                                                                |
+| `MODULE_ID`    | `content` | Usado por el `HEALTHCHECK` (`/api/<MODULE_ID>/v1/health`).                                                                                                                                                                                     |
+| `WITH_FCM`     | `false`   | Incluye `firebase-admin` (dependencia opcional, cientos de MB). Sin esto, `PUSH_PROVIDERS=fcm` falla al primer envío. Imagen de ejemplo: `docker build --build-arg WITH_FCM=true`. Instala todas las opcionales (también OpenTelemetry).       |
+| `WITH_OTEL`    | `false`   | Incluye `@opentelemetry/*` para poder arrancar con `OTEL_ENABLED=true` ([observabilidad](https://github.com/josepanz/konnectere-platform/blob/develop/docs/guide/observabilidad.md)). Instala todas las opcionales (también `firebase-admin`). |
 
 Token para dependencias privadas: `NPM_TOKEN` como secret de build. No queda en la imagen.
 
@@ -238,7 +239,7 @@ Con S3 real, la red de la NetworkPolicy debe permitir el puerto del endpoint (el
 | Variable                          | Tipo    | Default                                      | Descripción                                                                                                              |
 | --------------------------------- | ------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `SMS_STATUS_POLL_ENABLED`         | boolean | `true`                                       | Consulta periódica del estado a los proveedores que lo soportan (`http` con `SMS_HTTP_STATUS_URL`).                      |
-| `SMS_STATUS_POLL_CRON`            | cron    | `*/2 * * * *`                                | Frecuencia (advisory lock `7340114`).                                                                                    |
+| `SMS_STATUS_POLL_CRON`            | cron    | `*/2 * * * *`                                | Frecuencia (advisory lock `7340116`).                                                                                    |
 | `SMS_STATUS_MAX_AGE_HOURS`        | int     | `48`                                         | No se consultan SMS más viejos.                                                                                          |
 | `SMS_STATUS_MIN_INTERVAL_SECONDS` | int     | `60`                                         | Intervalo mínimo entre consultas del mismo mensaje.                                                                      |
 | `SMS_HTTP_STATUS_URL`             | URL     | —                                            | Consulta `GET` con el marcador `{id}` (id del proveedor), con los mismos headers que el envío.                           |

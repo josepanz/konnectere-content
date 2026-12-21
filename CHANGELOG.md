@@ -1,3 +1,30 @@
+## [1.10.0-next.1](https://github.com/josepanz/konnectere-content/compare/v1.9.1...v1.10.0-next.1) (2026-12-21)
+
+### Features
+
+* **app:** exponer createApp y AppModule para el modo de un solo proceso ([3775759](https://github.com/josepanz/konnectere-content/commit/37757593bf5fca1549615de3baa8046a3a8c9c40))
+* **observabilidad:** adoptar TelemetryModule opcional y traceId en los logs ([0e3c479](https://github.com/josepanz/konnectere-content/commit/0e3c4790d09f8d661b24bb90748575cf5a01177c))
+
+### Bug Fixes
+
+* **jobs:** lock propio para el estado de SMS, distinto del de emisiones ([6d7a472](https://github.com/josepanz/konnectere-content/commit/6d7a472bd89baac833c49517275788dc7fa89773))
+
+## [1.10.0-beta.2](https://github.com/josepanz/konnectere-content/compare/v1.10.0-beta.1...v1.10.0-beta.2) (2026-12-20)
+
+### Features
+
+* **observabilidad:** adoptar TelemetryModule opcional y traceId en los logs ([0e3c479](https://github.com/josepanz/konnectere-content/commit/0e3c4790d09f8d661b24bb90748575cf5a01177c))
+
+## [1.10.0-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.9.1...v1.10.0-beta.1) (2026-12-20)
+
+### Features
+
+* **app:** exponer createApp y AppModule para el modo de un solo proceso ([3775759](https://github.com/josepanz/konnectere-content/commit/37757593bf5fca1549615de3baa8046a3a8c9c40))
+
+### Bug Fixes
+
+* **jobs:** lock propio para el estado de SMS, distinto del de emisiones ([6d7a472](https://github.com/josepanz/konnectere-content/commit/6d7a472bd89baac833c49517275788dc7fa89773))
+
 ## [1.9.1](https://github.com/josepanz/konnectere-content/compare/v1.9.0...v1.9.1) (2026-12-18)
 
 ### Bug Fixes
