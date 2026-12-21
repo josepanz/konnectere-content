@@ -198,7 +198,7 @@ jobs:
         run: |
           envsubst '${SONAR_ORG} ${SONAR_PROJECT_KEY}' < sonar-project.properties > "$RUNNER_TEMP/sonar.properties"
           cp "$RUNNER_TEMP/sonar.properties" sonar-project.properties
-      - uses: SonarSource/sonarqube-scan-action@v8
+      - uses: SonarSource/sonarqube-scan-action@v9
         if: steps.gate.outputs.run == 'true'
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
