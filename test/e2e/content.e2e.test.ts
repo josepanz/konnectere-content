@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
+import { cookieNames } from '@konnectere/bff-kit';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Test } from '@nestjs/testing';
@@ -14,6 +15,7 @@ import {
   SID,
   SID_ADMIN,
   SID_VIEWER,
+  TEST_ORIGIN,
   cookie,
   createTestApp,
   fakeRedis,
@@ -278,8 +280,10 @@ describe('API de usuario final (sesión + CSRF)', () => {
     }
     await send(t, 'idem-ajena-aaaa', inbox('otro-usuario', 'ajena'));
     const get = (path: string) => api(t).get(`${P}${path}`).set('Cookie', cookie(SID));
-    const mutate = (method: 'post' | 'delete', path: string) =>
-      api(t)[method](`${P}${path}`).set('Cookie', cookie(SID)).set('X-CSRF-Token', CSRF);
+    const mutate = (method: 'post' | 'delete', path: string) => {
+      const req = api(t)[method](`${P}${path}`);
+      return req.set('Cookie', cookie(SID)).set('X-CSRF-Token', CSRF).set('Origin', TEST_ORIGIN);
+    };
 
     const list = await get('/notifications/me?limit=2');
     expect(list.status).toBe(200);
@@ -319,7 +323,8 @@ describe('API de usuario final (sesión + CSRF)', () => {
       const agent = api(t);
       return agent[method](`${P}/notifications/me/${path}`)
         .set('Cookie', cookie(SID))
-        .set('X-CSRF-Token', CSRF);
+        .set('X-CSRF-Token', CSRF)
+        .set('Origin', TEST_ORIGIN);
     };
     expect((await mutate('post', 'no-es-uuid/read')).status).toBe(400);
     expect((await mutate('post', `${foreign}/read`)).status).toBe(404);
@@ -340,6 +345,7 @@ describe('push', () => {
       .post(`${P}/push/subscriptions`)
       .set('Cookie', cookie(SID))
       .set('X-CSRF-Token', CSRF)
+      .set('Origin', TEST_ORIGIN)
       .send(body);
   it('clave VAPID pública (null si no hay)', async () => {
     const t = await boot();
@@ -370,7 +376,8 @@ describe('push', () => {
       api(t)
         .delete(`${P}/push/subscriptions/${id}`)
         .set('Cookie', cookie(SID))
-        .set('X-CSRF-Token', CSRF);
+        .set('X-CSRF-Token', CSRF)
+        .set('Origin', TEST_ORIGIN);
     expect((await del(web.body.id)).status).toBe(204);
     expect((await del(web.body.id)).status).toBe(404);
   });
@@ -396,7 +403,7 @@ describe('API admin (permisos)', () => {
     ]
   ) => {
     const req = api(t)[method](`${P}${path}`).set('Cookie', cookie(sid));
-    if (method !== 'get') req.set('X-CSRF-Token', CSRF);
+    if (method !== 'get') req.set('X-CSRF-Token', CSRF).set('Origin', TEST_ORIGIN);
     return body ? req.send(body) : req;
   };
   const tpl = {
@@ -543,6 +550,7 @@ describe('API admin (permisos)', () => {
       .post(`${P}/admin/layouts`)
       .set('Cookie', cookie(SID_ADMIN))
       .set('X-CSRF-Token', CSRF)
+      .set('Origin', TEST_ORIGIN)
       .set('If-Match', '"1"')
       .send({ ...body, name: 'Acme 2' });
     expect(replaced.status).toBe(201);
@@ -563,6 +571,7 @@ describe('API admin (permisos)', () => {
       .put(`${P}/admin/layouts/${id}`)
       .set('Cookie', cookie(SID_ADMIN))
       .set('X-CSRF-Token', CSRF)
+      .set('Origin', TEST_ORIGIN)
       .set('If-Match', '"3"')
       .send({ footerHtml: 'pie 2' });
     expect(headerPut.status).toBe(200);
@@ -662,7 +671,8 @@ describe('API admin (permisos)', () => {
       const req = api(t)
         .post(`${P}/admin/notifications/broadcast`)
         .set('Cookie', cookie(SID_ADMIN))
-        .set('X-CSRF-Token', CSRF);
+        .set('X-CSRF-Token', CSRF)
+        .set('Origin', TEST_ORIGIN);
       if (key) req.set('Idempotency-Key', key);
       return req.send({ title: 'Aviso', body: 'Cuerpo', userIds: ['u1', 'u2'] });
     };
@@ -679,6 +689,7 @@ describe('API admin (permisos)', () => {
       .post(`${P}/admin/notifications/broadcast`)
       .set('Cookie', cookie(SID_ADMIN))
       .set('X-CSRF-Token', CSRF)
+      .set('Origin', TEST_ORIGIN)
       .set('Idempotency-Key', 'x')
       .send({ title: 'A', body: 'B', userIds: ['u'] });
     expect(bad.status).toBe(400);
@@ -772,7 +783,8 @@ describe('SSE', () => {
     await api(t)
       .post(`${P}/notifications/me/${id}/read`)
       .set('Cookie', cookie(SID))
-      .set('X-CSRF-Token', CSRF);
+      .set('X-CSRF-Token', CSRF)
+      .set('Origin', TEST_ORIGIN);
     await stream.waitFor(`event: notification.read\ndata: {"id":"${id}"}`);
     await stream.waitFor('event: unread-count\ndata: {"count":0}');
     expect(stream.read()).not.toContain('ajena');
@@ -826,5 +838,64 @@ describe('estrategia jwt sin Redis', () => {
     expect(Object.keys(res.body.details)).toEqual(['postgres']);
     expect((await request(app.getHttpServer()).get(`${P}/notifications/me`)).status).toBe(401);
     await app.close();
+  });
+});
+
+describe('origen en mutaciones con sesión (CSRF)', () => {
+  const readAll = (t: TestApp, sessionCookie = cookie(SID)) =>
+    api(t)
+      .post(`${P}/notifications/me/read-all`)
+      .set('Cookie', sessionCookie)
+      .set('X-CSRF-Token', CSRF);
+
+  it('Origin de APP_BASE_URL o same-origin pasan; ajeno, cross-site, same-site y sin cabeceras => 403', async () => {
+    const t = await boot();
+    await readAll(t).set('Origin', TEST_ORIGIN).expect(204);
+    await readAll(t).set('Sec-Fetch-Site', 'same-origin').expect(204);
+    const foreign = await readAll(t).set('Origin', 'https://evil.acme.test').expect(403);
+    expect(foreign.headers['content-type']).toContain('application/problem+json');
+    await readAll(t).set('Sec-Fetch-Site', 'cross-site').expect(403);
+    await readAll(t).set('Sec-Fetch-Site', 'same-site').expect(403);
+    await readAll(t).expect(403);
+  });
+
+  it('M2M (@ServiceToService) sin Origin ni cookie no pasa por la validación de origen', async () => {
+    const t = await boot();
+    expect((await send(t, 'idem-origin-m2m-aaaa', inbox('user-1'))).status).toBe(201);
+  });
+
+  it('ALLOWED_ORIGINS reemplaza al origen de APP_BASE_URL; CSRF_ALLOW_SAME_SITE acepta same-site', async () => {
+    const t = await boot({
+      extraEnv: { ALLOWED_ORIGINS: 'https://app.acme.test', CSRF_ALLOW_SAME_SITE: 'true' },
+    });
+    await readAll(t).set('Origin', 'https://app.acme.test').expect(204);
+    await readAll(t).set('Origin', TEST_ORIGIN).expect(403);
+    await readAll(t).set('Sec-Fetch-Site', 'same-site').expect(204);
+  });
+
+  it('COOKIE_PREFIX=acme: lee acme_sid y __Host-acme_csrf; knx_* y la CSRF sin __Host- no sirven', async () => {
+    const t = await boot({ extraEnv: { COOKIE_PREFIX: 'acme' } });
+    const names = cookieNames({ prefix: 'acme', secure: true });
+    expect(names).toEqual({ session: 'acme_sid', csrf: '__Host-acme_csrf' });
+    await api(t).get(`${P}/notifications/me`).set('Cookie', cookie(SID)).expect(401);
+    await api(t).get(`${P}/notifications/me`).set('Cookie', cookie(SID, names)).expect(200);
+    await readAll(t, cookie(SID, names)).set('Origin', TEST_ORIGIN).expect(204);
+    await readAll(t, cookie(SID, { session: 'acme_sid', csrf: 'acme_csrf' }))
+      .set('Origin', TEST_ORIGIN)
+      .expect(403);
+    const docs = await api(t).get(`${P}/docs-json`).expect(200);
+    expect(docs.body.components.securitySchemes.session).toMatchObject({
+      in: 'cookie',
+      name: 'acme_sid',
+    });
+  });
+
+  it('COOKIE_PREFIX o ALLOWED_ORIGINS inválidos frenan el arranque', async () => {
+    await expect(createTestApp({ extraEnv: { COOKIE_PREFIX: 'ACME' } })).rejects.toThrow(
+      /COOKIE_PREFIX/,
+    );
+    await expect(createTestApp({ extraEnv: { ALLOWED_ORIGINS: 'no-es-url' } })).rejects.toThrow(
+      /ALLOWED_ORIGINS/,
+    );
   });
 });

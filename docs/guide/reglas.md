@@ -2,7 +2,7 @@
 
 Un productor (cualquier BFF) **emite un evento del catálogo con contexto** y content decide **a quién** avisar, **por qué canales**, **con qué texto** y **a qué pantalla** llevar, según **reglas configurables desde content-web**, sin tocar código. El productor nunca elige destinatarios: los decide la regla.
 
-Prefijo de todas las rutas: `/api/content/v1`. Autenticación: M2M con `X-Api-Key` en `/internal/*`; sesión (`knx_sid`) más `X-CSRF-Token` en las escrituras de `/admin/*`.
+Prefijo de todas las rutas: `/api/content/v1`. Autenticación: M2M con `X-Api-Key` en `/internal/*`; sesión (`knx_sid`) más `Origin` permitido y `X-CSRF-Token` en las escrituras de `/admin/*` (ver [configuracion.md](./configuracion.md#cookies-y-csrf-iguales-a-konnectere-auth-bff)).
 
 ## 1. Conceptos
 

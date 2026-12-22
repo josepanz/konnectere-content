@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { API_KEY, OTHER_API_KEY } from '../support/env.js';
-import { CSRF, cookie, createTestApp, session, type TestApp } from '../support/app.js';
+import { CSRF, TEST_ORIGIN, cookie, createTestApp, session, type TestApp } from '../support/app.js';
 
 const P = '/api/content/v1';
 const SIDS = {
@@ -38,7 +38,8 @@ async function boot(env: Record<string, string> = {}) {
 
 const as = (t: TestApp, sid: string) => {
   const http = () => request(t.app.getHttpServer());
-  const unsafe = (r: request.Test) => r.set('Cookie', cookie(sid)).set('X-CSRF-Token', CSRF);
+  const unsafe = (r: request.Test) =>
+    r.set('Cookie', cookie(sid)).set('X-CSRF-Token', CSRF).set('Origin', TEST_ORIGIN);
   return {
     get: (url: string) => http().get(`${P}${url}`).set('Cookie', cookie(sid)),
     post: (url: string) => unsafe(http().post(`${P}${url}`)),

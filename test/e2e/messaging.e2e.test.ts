@@ -6,7 +6,7 @@ import request from 'supertest';
 import { JobsService } from '../../src/jobs/jobs.service.js';
 import { LocalImageStorage } from '../../src/storage/local-storage.js';
 import { API_KEY } from '../support/env.js';
-import { CSRF, cookie, createTestApp, session, type TestApp } from '../support/app.js';
+import { CSRF, TEST_ORIGIN, cookie, createTestApp, session, type TestApp } from '../support/app.js';
 
 const P = '/api/content/v1';
 const ADMIN_PERMS = [
@@ -57,7 +57,8 @@ async function boot(extraEnv: Record<string, string> = {}) {
 
 const as = (t: TestApp, sid: string) => {
   const http = () => request(t.app.getHttpServer());
-  const unsafe = (r: request.Test) => r.set('Cookie', cookie(sid)).set('X-CSRF-Token', CSRF);
+  const unsafe = (r: request.Test) =>
+    r.set('Cookie', cookie(sid)).set('X-CSRF-Token', CSRF).set('Origin', TEST_ORIGIN);
   return {
     get: (url: string) => http().get(`${P}${url}`).set('Cookie', cookie(sid)),
     post: (url: string) => unsafe(http().post(`${P}${url}`)),

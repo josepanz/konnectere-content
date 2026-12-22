@@ -4,18 +4,18 @@ Referencia de **todos** los endpoints HTTP, extraída de `src/admin/admin.contro
 
 ## Convenciones comunes
 
-| Tema          | Regla (según el código)                                                                                                                                                                                                                                                               |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Prefijo       | `/api/content/v1`.                                                                                                                                                                                                                                                                    |
-| Autenticación | Tres superficies: **sesión** (`knx_sid`) en `/admin/*` y `/notifications/me*` y `/push/*`; **M2M** (`X-Api-Key`) en `/internal/*`; **públicas** en `/health*`.                                                                                                                        |
-| Permisos      | `@RequirePermissions` en modo **any**; `platform:admin` satisface todo. Sin permiso: **403** `Permisos insuficientes`. Permisos: `content:templates.read                                                                                                                              | write`, `content:messages.read`, `content:messages.read-content`, `content:notifications.send`. |
-| CSRF          | Métodos no seguros de sesión exigen `X-CSRF-Token` = cookie `knx_csrf`. Sin él: **403**.                                                                                                                                                                                              |
-| M2M           | `ServiceAuthGuard`: sin `X-Api-Key`: **401** `API key requerida`; inválida: **401** `API key inválida`. Sin CSRF, sin rate limit.                                                                                                                                                     |
-| Idempotencia  | `POST /internal/messages` y `POST /internal/notifications/broadcast` **exigen** `Idempotency-Key` (8–128 caracteres `[A-Za-z0-9._:-]`). La clave es única por **(llamador, clave)**. Repetir con el mismo contenido devuelve `200` con `replayed: true`; con otro contenido: **409**. |
-| Errores       | `application/problem+json`. Validación Zod: **400** con `errors`.                                                                                                                                                                                                                     |
-| Rate limit    | Por IP: `RATE_LIMIT_MAX` por `RATE_LIMIT_TTL_SECONDS` (300 / 60 s por defecto). `/internal/*`, `/notifications/me/stream` y `/health` no tienen límite.                                                                                                                               |
-| Cabeceras     | `X-Service-Version` en todas las respuestas. `X-Request-Id` propagado; en M2M se registra como `requestId`.                                                                                                                                                                           |
-| Paginación    | Cursor opaco base64url (`cursor`, `nextCursor`). `limit` 1–100.                                                                                                                                                                                                                       |
+| Tema          | Regla (según el código)                                                                                                                                                                                                                                                                                   |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prefijo       | `/api/content/v1`.                                                                                                                                                                                                                                                                                        |
+| Autenticación | Tres superficies: **sesión** (`knx_sid`, `<COOKIE_PREFIX>_sid`) en `/admin/*` y `/notifications/me*` y `/push/*`; **M2M** (`X-Api-Key`) en `/internal/*`; **públicas** en `/health*`.                                                                                                                     |
+| Permisos      | `@RequirePermissions` en modo **any**; `platform:admin` satisface todo. Sin permiso: **403** `Permisos insuficientes`. Permisos: `content:templates.read                                                                                                                                                  | write`, `content:messages.read`, `content:messages.read-content`, `content:notifications.send`. |
+| CSRF          | Métodos no seguros de sesión exigen un origen permitido (`Origin` del propio host o de `ALLOWED_ORIGINS`/`APP_BASE_URL`, o `Sec-Fetch-Site: same-origin`) y `X-CSRF-Token` = cookie CSRF (`__Host-knx_csrf` con `COOKIE_SECURE=true`, `knx_csrf` en http local). Si no: **403** y evento `CSRF_REJECTED`. |
+| M2M           | `ServiceAuthGuard`: sin `X-Api-Key`: **401** `API key requerida`; inválida: **401** `API key inválida`. Sin CSRF, sin rate limit.                                                                                                                                                                         |
+| Idempotencia  | `POST /internal/messages` y `POST /internal/notifications/broadcast` **exigen** `Idempotency-Key` (8–128 caracteres `[A-Za-z0-9._:-]`). La clave es única por **(llamador, clave)**. Repetir con el mismo contenido devuelve `200` con `replayed: true`; con otro contenido: **409**.                     |
+| Errores       | `application/problem+json`. Validación Zod: **400** con `errors`.                                                                                                                                                                                                                                         |
+| Rate limit    | Por IP: `RATE_LIMIT_MAX` por `RATE_LIMIT_TTL_SECONDS` (300 / 60 s por defecto). `/internal/*`, `/notifications/me/stream` y `/health` no tienen límite.                                                                                                                                                   |
+| Cabeceras     | `X-Service-Version` en todas las respuestas. `X-Request-Id` propagado; en M2M se registra como `requestId`.                                                                                                                                                                                               |
+| Paginación    | Cursor opaco base64url (`cursor`, `nextCursor`). `limit` 1–100.                                                                                                                                                                                                                                           |
 
 Cabeceras de trazabilidad en M2M (opcionales): `X-Source-Service` (`^[A-Za-z0-9._-]{1,64}$`; por defecto, el id de la clave), `X-User-Reference` (≤ 128, sin caracteres de control; quién originó el mensaje) y `X-Request-Id`.
 
@@ -26,8 +26,9 @@ export CONTENT=http://localhost:3004/api/content/v1
 export SID='<SID>'
 export CSRF='<CSRF>'
 export API_KEY='<API_KEY>'
-export H_COOKIE="Cookie: knx_sid=$SID; knx_csrf=$CSRF"
+export H_COOKIE="Cookie: knx_sid=$SID; knx_csrf=$CSRF"   # __Host-knx_csrf con COOKIE_SECURE=true
 export H_CSRF="X-CSRF-Token: $CSRF"
+export H_ORIGIN="Origin: http://localhost:5173"   # APP_BASE_URL: las escrituras con sesión mandan Origin
 ```
 
 ## Índice
@@ -130,7 +131,7 @@ curl -s "$CONTENT/admin/templates/0195d100-0000-7000-8000-000000000003" -H "$H_C
 - **Respuesta:** `201` plantilla con la nueva `version`. **400** validación (incluye `email requiere subject`).
 
 ```bash
-curl -s -X POST "$CONTENT/admin/templates" -H "$H_COOKIE" -H "$H_CSRF" -H 'Content-Type: application/json' \
+curl -s -X POST "$CONTENT/admin/templates" -H "$H_COOKIE" -H "$H_CSRF" -H "$H_ORIGIN" -H 'Content-Type: application/json' \
   -d '{"key":"welcome","channel":"inbox","locale":"es","bodyText":"Bienvenido, {{name}}","active":true}'
 ```
 
@@ -157,7 +158,7 @@ curl -s -X POST "$CONTENT/admin/templates" -H "$H_COOKIE" -H "$H_CSRF" -H 'Conte
 - **Respuesta:** `200` plantilla. **404** `Plantilla no encontrada`.
 
 ```bash
-curl -s -X PUT "$CONTENT/admin/templates/0195d100-0000-7000-8000-000000000010" -H "$H_COOKIE" -H "$H_CSRF" \
+curl -s -X PUT "$CONTENT/admin/templates/0195d100-0000-7000-8000-000000000010" -H "$H_COOKIE" -H "$H_CSRF" -H "$H_ORIGIN" \
   -H 'Content-Type: application/json' -d '{"bodyText":"¡Bienvenido, {{name}}!"}'
 ```
 
@@ -181,7 +182,7 @@ curl -s -X PUT "$CONTENT/admin/templates/0195d100-0000-7000-8000-000000000010" -
 - **Permiso:** `content:templates.write`. **CSRF:** sí. **Respuesta:** `204`. **404** `... no encontrada`.
 
 ```bash
-curl -i -X DELETE "$CONTENT/admin/templates/0195d100-0000-7000-8000-000000000010" -H "$H_COOKIE" -H "$H_CSRF"
+curl -i -X DELETE "$CONTENT/admin/templates/0195d100-0000-7000-8000-000000000010" -H "$H_COOKIE" -H "$H_CSRF" -H "$H_ORIGIN"
 ```
 
 ```http
@@ -195,7 +196,7 @@ HTTP/1.1 204 No Content
 - **Respuesta:** `200` con el contenido renderizado (`subject`, `html`, `text`, `templateKey`, `templateVersion`, `locale`). Aplica el layout de la marca `brandId` (o la de `DEFAULT_BRAND_ID`).
 
 ```bash
-curl -s -X POST "$CONTENT/admin/templates/preview" -H "$H_COOKIE" -H "$H_CSRF" -H 'Content-Type: application/json' \
+curl -s -X POST "$CONTENT/admin/templates/preview" -H "$H_COOKIE" -H "$H_CSRF" -H "$H_ORIGIN" -H 'Content-Type: application/json' \
   -d '{"channel":"email","subject":"Hola {{name}}","html":"<p>Hola {{name}}</p>","text":"Hola {{name}}","templateData":{"name":"Ana"}}'
 ```
 
@@ -217,7 +218,7 @@ curl -s -X POST "$CONTENT/admin/templates/preview" -H "$H_COOKIE" -H "$H_CSRF" -
 - **Respuesta:** `200` renderizado de la versión activa. Si no hay plantilla activa para el key/canal, prueba el locale por defecto; si tampoco existe, **422**. Los errores de render también son **422**.
 
 ```bash
-curl -s -X POST "$CONTENT/admin/templates/password-reset/preview" -H "$H_COOKIE" -H "$H_CSRF" -H 'Content-Type: application/json' \
+curl -s -X POST "$CONTENT/admin/templates/password-reset/preview" -H "$H_COOKIE" -H "$H_CSRF" -H "$H_ORIGIN" -H 'Content-Type: application/json' \
   -d '{"channel":"email","locale":"es","data":{"name":"Ana","link":"https://app.example.test/reset?token=ejemplo"}}'
 ```
 
@@ -275,7 +276,7 @@ curl -s "$CONTENT/admin/layouts" -H "$H_COOKIE"
 - **Respuesta:** `201` layout (con `version`).
 
 ```bash
-curl -s -X POST "$CONTENT/admin/layouts" -H "$H_COOKIE" -H "$H_CSRF" -H 'Content-Type: application/json' \
+curl -s -X POST "$CONTENT/admin/layouts" -H "$H_COOKIE" -H "$H_CSRF" -H "$H_ORIGIN" -H 'Content-Type: application/json' \
   -d '{"brandId":"partners","name":"Partners","primaryColor":"#0f766e"}'
 ```
 
@@ -299,7 +300,7 @@ curl -s -X POST "$CONTENT/admin/layouts" -H "$H_COOKIE" -H "$H_CSRF" -H 'Content
 - **Permiso:** `content:templates.write`. **CSRF:** sí. **Body:** parcial de `POST` **sin** `brandId`. **404** `Layout no encontrado`.
 
 ```bash
-curl -s -X PUT "$CONTENT/admin/layouts/0195d200-0000-7000-8000-000000000002" -H "$H_COOKIE" -H "$H_CSRF" \
+curl -s -X PUT "$CONTENT/admin/layouts/0195d200-0000-7000-8000-000000000002" -H "$H_COOKIE" -H "$H_CSRF" -H "$H_ORIGIN" \
   -H 'Content-Type: application/json' -d '{"version":1,"footerHtml":"<p>Soporte: soporte@example.test</p>"}'
 ```
 
@@ -321,7 +322,7 @@ curl -s -X PUT "$CONTENT/admin/layouts/0195d200-0000-7000-8000-000000000002" -H 
 - **Permiso:** `content:templates.write`. **CSRF:** sí. **Respuesta:** `204`. **404**.
 
 ```bash
-curl -i -X DELETE "$CONTENT/admin/layouts/0195d200-0000-7000-8000-000000000002" -H "$H_COOKIE" -H "$H_CSRF"
+curl -i -X DELETE "$CONTENT/admin/layouts/0195d200-0000-7000-8000-000000000002" -H "$H_COOKIE" -H "$H_CSRF" -H "$H_ORIGIN"
 ```
 
 ```http
@@ -422,7 +423,7 @@ curl -s "$CONTENT/admin/messages/0195d300-0000-7000-8000-000000000001" -H "$H_CO
 - **Respuesta:** `201` `{ ...mensaje, recipients }`.
 
 ```bash
-curl -s -X POST "$CONTENT/admin/notifications/broadcast" -H "$H_COOKIE" -H "$H_CSRF" -H 'Content-Type: application/json' \
+curl -s -X POST "$CONTENT/admin/notifications/broadcast" -H "$H_COOKIE" -H "$H_CSRF" -H "$H_ORIGIN" -H 'Content-Type: application/json' \
   -d '{"title":"Mantenimiento","body":"El sábado habrá una ventana de mantenimiento.","severity":"warning","permission":"crm:contacts.read"}'
 ```
 
@@ -612,7 +613,7 @@ data: {"id":"0195d400-0000-7000-8000-000000000002","title":"Mantenimiento","body
 - **Auth:** sesión. **CSRF:** sí. **Respuesta:** `204`. Marca todas como leídas y emite `unread-count`.
 
 ```bash
-curl -i -X POST "$CONTENT/notifications/me/read-all" -H "$H_COOKIE" -H "$H_CSRF"
+curl -i -X POST "$CONTENT/notifications/me/read-all" -H "$H_COOKIE" -H "$H_CSRF" -H "$H_ORIGIN"
 ```
 
 ```http
@@ -624,7 +625,7 @@ HTTP/1.1 204 No Content
 - **Auth:** sesión. **CSRF:** sí. **Path:** `id` UUID. **Respuesta:** `204`. Sólo afecta a notificaciones del propio usuario.
 
 ```bash
-curl -i -X POST "$CONTENT/notifications/me/0195d400-0000-7000-8000-000000000001/read" -H "$H_COOKIE" -H "$H_CSRF"
+curl -i -X POST "$CONTENT/notifications/me/0195d400-0000-7000-8000-000000000001/read" -H "$H_COOKIE" -H "$H_CSRF" -H "$H_ORIGIN"
 ```
 
 ```http
@@ -636,7 +637,7 @@ HTTP/1.1 204 No Content
 - **Auth:** sesión. **CSRF:** sí. **Respuesta:** `204`. Sólo las propias.
 
 ```bash
-curl -i -X DELETE "$CONTENT/notifications/me/0195d400-0000-7000-8000-000000000001" -H "$H_COOKIE" -H "$H_CSRF"
+curl -i -X DELETE "$CONTENT/notifications/me/0195d400-0000-7000-8000-000000000001" -H "$H_COOKIE" -H "$H_CSRF" -H "$H_ORIGIN"
 ```
 
 ```http
@@ -675,7 +676,7 @@ curl -s "$CONTENT/push/vapid-public-key" -H "$H_COOKIE"
 - **Anti-SSRF:** el endpoint de `webpush` debe ser `https`, con nombre DNS público (sin IP literal, sin `localhost`, sin sufijos `.local`, `.internal`, `.lan`, `.home`, `.corp`, sin credenciales en la URL). Si no: **400** `endpoint inválido (https público)`.
 
 ```bash
-curl -s -X POST "$CONTENT/push/subscriptions" -H "$H_COOKIE" -H "$H_CSRF" -H 'Content-Type: application/json' \
+curl -s -X POST "$CONTENT/push/subscriptions" -H "$H_COOKIE" -H "$H_CSRF" -H "$H_ORIGIN" -H 'Content-Type: application/json' \
   -d '{"kind":"webpush","subscription":{"endpoint":"https://push.example.test/send/abc123","keys":{"p256dh":"<P256DH_DEL_NAVEGADOR>","auth":"<AUTH_DEL_NAVEGADOR>"}}}'
 ```
 
@@ -688,7 +689,7 @@ curl -s -X POST "$CONTENT/push/subscriptions" -H "$H_COOKIE" -H "$H_CSRF" -H 'Co
 - **Auth:** sesión. **CSRF:** sí. **Respuesta:** `204`. **404** `Suscripción no encontrada` si no es del usuario o no existe.
 
 ```bash
-curl -i -X DELETE "$CONTENT/push/subscriptions/0195d500-0000-7000-8000-000000000001" -H "$H_COOKIE" -H "$H_CSRF"
+curl -i -X DELETE "$CONTENT/push/subscriptions/0195d500-0000-7000-8000-000000000001" -H "$H_COOKIE" -H "$H_CSRF" -H "$H_ORIGIN"
 ```
 
 ```http
@@ -779,7 +780,7 @@ Permisos: lectura `content:broadcasts.read`; escritura `content:broadcasts.write
 | 37  | `POST /admin/images/upload-url`               | write / announcements.write | `{contentType, size}` → `{key, uploadUrl, method:'PUT', headers, expiresAt, maxBytes}`. **422** por tipo o tamaño; **503** sin storage.                                                                                |
 
 ```bash
-curl -s -X POST "$CONTENT/admin/broadcasts" -H "$H_COOKIE" -H "$H_CSRF" -H 'Content-Type: application/json' -d '{
+curl -s -X POST "$CONTENT/admin/broadcasts" -H "$H_COOKIE" -H "$H_CSRF" -H "$H_ORIGIN" -H 'Content-Type: application/json' -d '{
   "title": "Mantenimiento", "body": "Hoy a las 22:00", "severity": "warning",
   "target": { "type": "UNIT", "selectors": [{ "tenant": "t1", "unit": "a" }] },
   "actionLabel": "Ver detalle", "actionUrl": "/estado",
