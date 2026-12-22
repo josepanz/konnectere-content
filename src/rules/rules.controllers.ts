@@ -16,6 +16,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiHeader, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { SESSION_SECURITY_SCHEME } from '../common/swagger.js';
 import { SkipThrottle } from '@nestjs/throttler';
 import {
   CsrfGuard,
@@ -57,7 +58,7 @@ const uuid = z.uuid();
 @ApiTags('admin')
 @Controller('admin/rules')
 @UseGuards(SessionGuard, CsrfGuard, PermissionsGuard)
-@ApiCookieAuth('knx_sid')
+@ApiCookieAuth(SESSION_SECURITY_SCHEME)
 export class AdminRulesController {
   private readonly schemas;
   private readonly preview;
@@ -183,7 +184,7 @@ export class AdminRulesController {
 @ApiTags('admin')
 @Controller('admin/emissions')
 @UseGuards(SessionGuard, CsrfGuard, PermissionsGuard)
-@ApiCookieAuth('knx_sid')
+@ApiCookieAuth(SESSION_SECURITY_SCHEME)
 export class AdminEmissionsController {
   constructor(private readonly emissions: EmissionService) {}
 
@@ -205,7 +206,7 @@ export class AdminEmissionsController {
 @ApiTags('admin')
 @Controller('admin')
 @UseGuards(SessionGuard, CsrfGuard, PermissionsGuard)
-@ApiCookieAuth('knx_sid')
+@ApiCookieAuth(SESSION_SECURITY_SCHEME)
 export class AdminDirectoryController {
   constructor(private readonly repo: ContentRepository) {}
 

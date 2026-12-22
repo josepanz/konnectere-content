@@ -1,12 +1,19 @@
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { RedisLike, StoredSession } from '@konnectere/bff-kit';
+import {
+  cookieNames,
+  type CookieNames,
+  type RedisLike,
+  type StoredSession,
+} from '@konnectere/bff-kit';
 import { AppModule, type AppModuleOptions } from '../../src/app.module.js';
 import { configureApp } from '../../src/bootstrap.js';
 import { LocalPubSub } from '../../src/notifications/stream.hub.js';
 import { MemoryMessagingRepository } from './memory.messaging.js';
 import { MemoryContentRepository } from './memory.repository.js';
 import { testEnv } from './env.js';
+
+export { TEST_ORIGIN } from './env.js';
 
 export const SID = 'sid-aaaaaaaaaaaaaaaaaaaa';
 export const SID_ADMIN = 'sid-admin-aaaaaaaaaaaa';
@@ -42,7 +49,12 @@ export function fakeRedis(sessions: StoredSession[]): RedisLike & { ping(): Prom
   };
 }
 
-export const cookie = (sid: string) => `knx_sid=${sid}; knx_csrf=${CSRF}`;
+/**
+ * Cookies de una sesión con los nombres de la configuración (por defecto `knx_sid` y `__Host-knx_csrf`, porque
+ * `COOKIE_SECURE` vale `true` si no se define).
+ */
+export const cookie = (sid: string, names: CookieNames = cookieNames()) =>
+  `${names.session}=${sid}; ${names.csrf}=${CSRF}`;
 
 export interface TestApp {
   app: NestExpressApplication;

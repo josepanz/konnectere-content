@@ -80,7 +80,7 @@ fallback a `DEFAULT_LOCALE`. Plantillas sembradas al arrancar (`SEED_DEFAULT_TEM
 
 Base: `/api/content/v1`. Errores `application/problem+json`.
 
-### Usuario final (sesión `knx_sid`; mutaciones con `X-CSRF-Token`)
+### Usuario final (sesión `knx_sid`; mutaciones con `Origin` permitido y `X-CSRF-Token`)
 
 Contrato exacto de `@konnectere/contracts` (`NOTIFICATION_ROUTES`).
 

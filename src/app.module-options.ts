@@ -69,11 +69,15 @@ export function sessionModuleOptions(config: AppConfig, redis?: RedisLike): Sess
         ...(session.jwtMaxBytes ? { maxBytes: session.jwtMaxBytes } : {}),
       },
       serviceKeys: config.serviceKeys,
+      cookies: config.cookies,
+      origins: config.origins,
     };
   }
   return {
     strategy: 'redis',
     ...(redis ? { redis } : { redisUrl: session.redisUrl as string }),
     serviceKeys: config.serviceKeys,
+    cookies: config.cookies,
+    origins: config.origins,
   };
 }

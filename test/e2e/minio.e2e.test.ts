@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { loadConfig } from '../../src/config/app-config.js';
 import { S3ImageStorage } from '../../src/storage/s3-storage.js';
-import { CSRF, cookie, createTestApp, session, type TestApp } from '../support/app.js';
+import { CSRF, TEST_ORIGIN, cookie, createTestApp, session, type TestApp } from '../support/app.js';
 import { testEnv } from '../support/env.js';
 
 /**
@@ -48,7 +48,8 @@ describe.skipIf(!endpoint)('almacenamiento S3 contra MinIO real', () => {
   it('upload-url, PUT del objeto, adjuntar y GET firmado', async () => {
     const t = await boot();
     const http = () => request(t.app.getHttpServer());
-    const admin = (r: request.Test) => r.set('Cookie', cookie(ADMIN)).set('X-CSRF-Token', CSRF);
+    const admin = (r: request.Test) =>
+      r.set('Cookie', cookie(ADMIN)).set('X-CSRF-Token', CSRF).set('Origin', TEST_ORIGIN);
 
     const issued = await admin(http().post(`${P}/admin/images/upload-url`)).send({
       contentType: 'image/png',
