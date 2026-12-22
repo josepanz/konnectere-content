@@ -31,6 +31,10 @@ services:
       LOG_LEVEL: info
       DATABASE_URL: postgresql://konnectere:dev-only-postgres-password@host.docker.internal:5432/konnectere_content
       REDIS_URL: redis://host.docker.internal:6379
+      # Igual que auth-bff (http local): knx_sid / knx_csrf.
+      COOKIE_PREFIX: knx
+      COOKIE_SECURE: 'false'
+      APP_BASE_URL: http://localhost:5173
       SERVICE_API_KEYS: dev:92a38e38725d56c75d21e81f13c642a51c4392001bfc903eec35bc6d1e30a90a
       CONTENT_ENCRYPTION_KEYS: dev-1:ZGV2LW9ubHktY29udGVudC1rZXktMzItYnl0ZXMhISE=
       EMAIL_PROVIDERS: smtp

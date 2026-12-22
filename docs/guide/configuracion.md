@@ -31,6 +31,33 @@ Convenciones: **Req.** `sí` = obligatoria; `condicional` = obligatoria bajo la 
 | `SESSION_JWT_MAX_BYTES`        | int > 0                     | default de bff-kit | no                    | —                                                                                                           | `SESSION_JWT_MAX_BYTES=3500`            |
 | `SSE_MAX_CONNECTIONS_PER_USER` | int ≥ 1                     | `5`                | no                    | Conexiones SSE simultáneas por usuario. Por encima: **429**.                                                | `SSE_MAX_CONNECTIONS_PER_USER=5`        |
 
+### Cookies y CSRF (iguales a konnectere-auth-bff)
+
+auth-bff emite las cookies; este BFF solo las lee, así que estas variables deben tener **los mismos valores** en toda la
+instancia (`sessionOptionsFromEnv`/`cookieSettingsFromEnv` de `@konnectere/bff-kit`, siempre con el `env` aislado de
+`createApp`).
+
+| Variable               | Tipo                    | Default                  | Req. | Descripción                                                                                                                                                                        | Ejemplo                                 |
+| ---------------------- | ----------------------- | ------------------------ | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `COOKIE_PREFIX`        | `^[a-z][a-z0-9]{1,15}$` | `knx`                    | no   | Nombres `<prefijo>_sid` (sesión) y `<prefijo>_csrf`. Inválido: no arranca.                                                                                                         | `COOKIE_PREFIX=acme`                    |
+| `COOKIE_SECURE`        | boolean                 | `true`                   | no   | Con `true` y sin `COOKIE_DOMAIN` la cookie CSRF que se acepta es `__Host-<prefijo>_csrf`; con `false` (solo http local) o con dominio, `<prefijo>_csrf`. Nunca se aceptan las dos. | `COOKIE_SECURE=false` (solo dev http)   |
+| `COOKIE_DOMAIN`        | string                  | —                        | no   | Igual que auth-bff (con dominio la CSRF no lleva `__Host-`).                                                                                                                       | `COOKIE_DOMAIN=acme.test`               |
+| `APP_BASE_URL`         | URL                     | —                        | no   | Origen del shell: base de la allowlist de origen si falta `ALLOWED_ORIGINS`.                                                                                                       | `APP_BASE_URL=https://app.acme.test`    |
+| `ALLOWED_ORIGINS`      | CSV de orígenes         | origen de `APP_BASE_URL` | no   | Orígenes aceptados en mutaciones con sesión, además del propio host. Mal formado: no arranca.                                                                                      | `ALLOWED_ORIGINS=https://app.acme.test` |
+| `CSRF_ALLOW_SAME_SITE` | boolean                 | `false`                  | no   | Sin `Origin`, acepta `Sec-Fetch-Site: same-site` (subdominio hermano).                                                                                                             | `CSRF_ALLOW_SAME_SITE=true`             |
+
+En métodos no seguros con sesión, `CsrfGuard` valida primero el origen y después el double-submit:
+
+- `Origin` del propio host o de la allowlist: pasa. Otro `Origin` (o `null`): `403`.
+- Sin `Origin`: `Sec-Fetch-Site: same-origin`/`none` pasa; `same-site` solo con `CSRF_ALLOW_SAME_SITE=true`; `cross-site`: `403`.
+- Sin ninguno de los dos y con cookie de sesión (curl, scripts): `403`. Las rutas M2M `@ServiceToService()` con
+  `X-Api-Key` y sin cookie no pasan por esta validación.
+
+Cada rechazo emite el evento de auditoría `CSRF_REJECTED` (`reason`: `origin-not-allowed`, `cross-site`,
+`same-site-not-allowed`, `no-origin-with-session` o `token`). Scripts y pruebas que muten con sesión deben mandar
+`Origin` (el de `APP_BASE_URL`) o `Sec-Fetch-Site: same-origin`. Contrato completo: `docs/guide/cookies-y-csrf.md` de
+konnectere-platform.
+
 ## 4. Rate limit
 
 | Variable                 | Tipo    | Default | Req. | Descripción                                                                | Ejemplo                     |
