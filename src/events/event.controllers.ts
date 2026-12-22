@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SESSION_SECURITY_SCHEME } from '../common/swagger.js';
 import {
   CsrfGuard,
   CurrentSession,
@@ -32,7 +33,7 @@ const uuid = z.uuid();
 @ApiTags('admin')
 @Controller('admin/events')
 @UseGuards(SessionGuard, CsrfGuard, PermissionsGuard)
-@ApiCookieAuth('knx_sid')
+@ApiCookieAuth(SESSION_SECURITY_SCHEME)
 export class AdminEventsController {
   constructor(private readonly events: EventService) {}
 
@@ -89,7 +90,7 @@ export class AdminEventsController {
 @ApiTags('notifications')
 @Controller('notifications/me/preferences')
 @UseGuards(SessionGuard, CsrfGuard)
-@ApiCookieAuth('knx_sid')
+@ApiCookieAuth(SESSION_SECURITY_SCHEME)
 export class MePreferencesController {
   constructor(private readonly preferences: PreferencesService) {}
 

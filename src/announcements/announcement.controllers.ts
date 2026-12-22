@@ -13,6 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SESSION_SECURITY_SCHEME } from '../common/swagger.js';
 import {
   CsrfGuard,
   CurrentSession,
@@ -35,7 +36,7 @@ const uuid = z.uuid();
 @ApiTags('admin')
 @Controller('admin/announcements')
 @UseGuards(SessionGuard, CsrfGuard, PermissionsGuard)
-@ApiCookieAuth('knx_sid')
+@ApiCookieAuth(SESSION_SECURITY_SCHEME)
 export class AdminAnnouncementsController {
   private readonly schemas: AnnouncementSchemas;
 
@@ -146,7 +147,7 @@ export class AdminAnnouncementsController {
 @ApiTags('notifications')
 @Controller('notifications/me/announcements')
 @UseGuards(SessionGuard, CsrfGuard)
-@ApiCookieAuth('knx_sid')
+@ApiCookieAuth(SESSION_SECURITY_SCHEME)
 export class MeAnnouncementsController {
   constructor(
     private readonly announcements: AnnouncementService,

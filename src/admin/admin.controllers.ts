@@ -14,6 +14,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SESSION_SECURITY_SCHEME } from '../common/swagger.js';
 import {
   CsrfGuard,
   CurrentSession,
@@ -124,7 +125,7 @@ const guards = [SessionGuard, PermissionsGuard, CsrfGuard] as const;
 @ApiTags('admin')
 @Controller('admin/templates')
 @UseGuards(...guards)
-@ApiCookieAuth('knx_sid')
+@ApiCookieAuth(SESSION_SECURITY_SCHEME)
 export class AdminTemplatesController {
   constructor(
     private readonly repo: ContentRepository,
@@ -207,7 +208,7 @@ export class AdminTemplatesController {
 @ApiTags('admin')
 @Controller('admin/layouts')
 @UseGuards(...guards)
-@ApiCookieAuth('knx_sid')
+@ApiCookieAuth(SESSION_SECURITY_SCHEME)
 export class AdminLayoutsController {
   constructor(private readonly repo: ContentRepository) {}
 
@@ -271,7 +272,7 @@ export class AdminLayoutsController {
 @ApiTags('admin')
 @Controller('admin')
 @UseGuards(...guards)
-@ApiCookieAuth('knx_sid')
+@ApiCookieAuth(SESSION_SECURITY_SCHEME)
 export class AdminMessagesController {
   constructor(private readonly messages: MessageService) {}
 

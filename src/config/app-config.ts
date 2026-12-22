@@ -1,4 +1,10 @@
-import { parseServiceApiKeys } from '@konnectere/bff-kit';
+import {
+  cookieSettingsFromEnv,
+  type CookieSettings,
+  originPolicyFromEnv,
+  type OriginPolicy,
+  parseServiceApiKeys,
+} from '@konnectere/bff-kit';
 import { z } from 'zod';
 import { ConfigError } from './config-error.js';
 import { type MessagingConfig, loadMessagingConfig } from './messaging-config.js';
@@ -94,6 +100,10 @@ export interface AppConfig {
   trustProxy: boolean;
   swaggerEnabled: boolean;
   databaseUrl: string;
+  /** Cookies del ecosistema (`COOKIE_PREFIX`, `COOKIE_SECURE`, `COOKIE_DOMAIN`): las mismas que emite auth-bff. */
+  cookies: CookieSettings;
+  /** Orígenes aceptados en mutaciones con sesión (`ALLOWED_ORIGINS` o el de `APP_BASE_URL`, `CSRF_ALLOW_SAME_SITE`). */
+  origins: OriginPolicy;
   session: {
     strategy: 'redis' | 'jwt';
     redisUrl?: string;
@@ -324,6 +334,23 @@ function buildPush(e: Env): AppConfig['push'] {
 }
 
 /** Valida el entorno y devuelve la configuración tipada. Lanza `ConfigError` con todos los problemas. */
+/** Cookies desde el `env` aislado de la app (en allinone se comparten entre módulos). */
+function buildCookies(env: Record<string, string | undefined>): CookieSettings {
+  try {
+    return cookieSettingsFromEnv(env);
+  } catch (error) {
+    throw new ConfigError(error instanceof Error ? error.message : 'COOKIE_* inválida');
+  }
+}
+
+function buildOrigins(env: Record<string, string | undefined>): OriginPolicy {
+  try {
+    return originPolicyFromEnv(env);
+  } catch (error) {
+    throw new ConfigError(error instanceof Error ? error.message : 'ALLOWED_ORIGINS inválida');
+  }
+}
+
 export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
   const e = parseEnv(env);
   const isProduction = e.NODE_ENV === 'production';
@@ -341,6 +368,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     trustProxy: e.TRUST_PROXY,
     swaggerEnabled: e.SWAGGER_ENABLED ?? !isProduction,
     databaseUrl: e.DATABASE_URL,
+    cookies: buildCookies(env),
+    origins: buildOrigins(env),
     session,
     ...(e.REDIS_URL ? { redisUrl: e.REDIS_URL } : {}),
     serviceKeys: parseServiceKeys(e.SERVICE_API_KEYS),

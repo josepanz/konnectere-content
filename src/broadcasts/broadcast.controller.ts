@@ -16,6 +16,7 @@ import {
   Inject,
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SESSION_SECURITY_SCHEME } from '../common/swagger.js';
 import {
   CsrfGuard,
   CurrentSession,
@@ -43,7 +44,7 @@ const WRITE = ['content:broadcasts.write', 'content:notifications.send'] as cons
 @ApiTags('admin')
 @Controller('admin')
 @UseGuards(SessionGuard, CsrfGuard, PermissionsGuard)
-@ApiCookieAuth('knx_sid')
+@ApiCookieAuth(SESSION_SECURITY_SCHEME)
 export class AdminBroadcastsController {
   private readonly schemas: BroadcastSchemas;
 

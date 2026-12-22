@@ -16,6 +16,31 @@ describe('loadConfig', () => {
       loadConfig(testEnv({ NODE_ENV: 'production', ALLOW_LOG_PROVIDERS: 'true' })).swaggerEnabled,
     ).toBe(false);
   });
+  it('cookies y orígenes del env de la app (COOKIE_PREFIX, ALLOWED_ORIGINS, APP_BASE_URL)', () => {
+    const config = loadConfig(testEnv());
+    expect(config.cookies).toEqual({ prefix: 'knx', secure: true });
+    expect(config.origins).toEqual({
+      allowedOrigins: ['http://localhost:5173'],
+      allowSameSite: false,
+    });
+    const acme = loadConfig(
+      testEnv({
+        COOKIE_PREFIX: 'acme',
+        COOKIE_SECURE: 'false',
+        COOKIE_DOMAIN: 'acme.test',
+        ALLOWED_ORIGINS: 'https://app.acme.test,https://admin.acme.test',
+        CSRF_ALLOW_SAME_SITE: 'true',
+      }),
+    );
+    expect(acme.cookies).toEqual({ prefix: 'acme', secure: false, domain: 'acme.test' });
+    expect(acme.origins).toEqual({
+      allowedOrigins: ['https://app.acme.test', 'https://admin.acme.test'],
+      allowSameSite: true,
+    });
+    expect(() => loadConfig(testEnv({ COOKIE_PREFIX: 'a' }))).toThrow(ConfigError);
+    expect(() => loadConfig(testEnv({ CSRF_ALLOW_SAME_SITE: 'quizas' }))).toThrow(ConfigError);
+  });
+
   describe('proveedor log en production', () => {
     const prod = (extra: Record<string, string> = {}) =>
       testEnv({ NODE_ENV: 'production', ...extra });
