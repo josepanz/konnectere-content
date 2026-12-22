@@ -12,6 +12,12 @@ data:
   TRUST_PROXY: 'true'
   SWAGGER_ENABLED: 'false'
   SESSION_STRATEGY: redis
+  # Cookies y CSRF: mismos valores que konnectere-auth-bff (prefijo y Secure definen los nombres que se leen).
+  COOKIE_PREFIX: knx
+  COOKIE_SECURE: 'true'
+  # Ajustar por ambiente: origen del shell (allowlist de origen en mutaciones con sesión).
+  APP_BASE_URL: https://app.example.test
+  CSRF_ALLOW_SAME_SITE: 'false'
   # Canales: lista ordenada de providers (el primero que acepta gana; el resto es fallback)
   EMAIL_PROVIDERS: smtp
   EMAIL_FROM: Konnectere <no-reply@example.test>

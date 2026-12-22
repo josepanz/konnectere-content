@@ -1,3 +1,23 @@
+## [1.11.0-next.1](https://github.com/josepanz/konnectere-content/compare/v1.10.0...v1.11.0-next.1) (2026-12-22)
+
+### Features
+
+* **session:** cookies con prefijo configurable y validación de origen ([34accfc](https://github.com/josepanz/konnectere-content/commit/34accfc97104972ea56dcc44783e0b0ee7ee5259))
+
+### Bug Fixes
+
+* **deps:** mysql2 >=3.25.0 por GHSA-f763-mv98-7rv9 (transitiva de prisma) ([617de53](https://github.com/josepanz/konnectere-content/commit/617de5342cf281014b43df71df0e74709c2172e1))
+
+## [1.11.0-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.10.0...v1.11.0-beta.1) (2026-12-22)
+
+### Features
+
+* **session:** cookies con prefijo configurable y validación de origen ([34accfc](https://github.com/josepanz/konnectere-content/commit/34accfc97104972ea56dcc44783e0b0ee7ee5259))
+
+### Bug Fixes
+
+* **deps:** mysql2 >=3.25.0 por GHSA-f763-mv98-7rv9 (transitiva de prisma) ([617de53](https://github.com/josepanz/konnectere-content/commit/617de5342cf281014b43df71df0e74709c2172e1))
+
 ## [1.10.0](https://github.com/josepanz/konnectere-content/compare/v1.9.1...v1.10.0) (2026-12-21)
 
 ### Features

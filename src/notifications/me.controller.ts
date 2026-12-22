@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SESSION_SECURITY_SCHEME } from '../common/swagger.js';
 import { CsrfGuard, CurrentSession, SessionGuard, type StoredSession } from '@konnectere/bff-kit';
 import {
   NOTIFICATION_HEARTBEAT_MS,
@@ -37,7 +38,7 @@ const idParam = z.uuid();
 @ApiTags('notifications')
 @Controller('notifications/me')
 @UseGuards(SessionGuard, CsrfGuard)
-@ApiCookieAuth('knx_sid')
+@ApiCookieAuth(SESSION_SECURITY_SCHEME)
 export class MeNotificationsController {
   constructor(
     private readonly notifications: NotificationService,

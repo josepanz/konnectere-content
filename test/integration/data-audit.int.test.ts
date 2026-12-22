@@ -11,7 +11,7 @@ import {
   createTestApp,
   type TestApp,
 } from '../support/app.js';
-import { OTHER_API_KEY } from '../support/env.js';
+import { OTHER_API_KEY, TEST_ORIGIN } from '../support/env.js';
 
 // Auditoría de datos contra Prisma 7 y Postgres reales (workflow Integration: Postgres 18 con las migraciones
 // aplicadas). Valida `auditPrisma` con los repositorios, el trigger, los endpoints M2M y PERMISSION_DENIED por
@@ -70,6 +70,7 @@ describe.skipIf(!enabled)('auditoría de datos de content (Prisma 7 y Postgres r
     return agent[method](`${P}${path}`)
       .set('Cookie', cookie(SID_ADMIN))
       .set('X-CSRF-Token', CSRF)
+      .set('Origin', TEST_ORIGIN)
       .set('User-Agent', UA);
   };
   const log = (table: string, recordId: string) =>
@@ -146,6 +147,7 @@ describe.skipIf(!enabled)('auditoría de datos de content (Prisma 7 y Postgres r
       .post(`${P}/admin/layouts`)
       .set('Cookie', cookie(SID_VIEWER))
       .set('X-CSRF-Token', CSRF)
+      .set('Origin', TEST_ORIGIN)
       .set('X-Request-Id', `trace-${tag}-denied`)
       .send({ brandId: `x-${tag}`, name: 'X' })
       .expect(403);

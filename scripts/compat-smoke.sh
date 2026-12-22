@@ -3,7 +3,8 @@
 # base migrada con el esquema nuevo. Lo invoca el job `compat-previous` de ci.yml; también sirve a mano.
 #
 # Variables: BASE (url con prefijo /api/content/v1), API_KEY (clave M2M en claro), SID (id de sesión ya sembrado en Redis
-# para el usuario COMPAT_USER). Sale distinto de 0 ante el primer fallo.
+# para el usuario COMPAT_USER), COOKIE_PREFIX (opcional, `knx` por defecto) y ORIGIN (opcional, por defecto el origen de
+# BASE). Sale distinto de 0 ante el primer fallo.
 set -euo pipefail
 
 BASE="${BASE:?BASE requerido}"
@@ -11,7 +12,12 @@ API_KEY="${API_KEY:?API_KEY requerida}"
 SID="${SID:?SID requerido}"
 USER_ID="${COMPAT_USER:-compat-user}"
 CSRF="compat-csrf-token"
-COOKIE="Cookie: knx_sid=${SID}; knx_csrf=${CSRF}"
+PREFIX="${COOKIE_PREFIX:-knx}"
+# La cookie CSRF se llama `__Host-<prefijo>_csrf` con COOKIE_SECURE=true (bff-kit >= 1.15) y `<prefijo>_csrf` en http o
+# en versiones anteriores: se mandan las dos con el mismo valor (el BFF solo lee la que corresponde a su configuración).
+COOKIE="Cookie: ${PREFIX}_sid=${SID}; ${PREFIX}_csrf=${CSRF}; __Host-${PREFIX}_csrf=${CSRF}"
+# Las mutaciones con sesión validan el origen (bff-kit >= 1.15): se manda el del host llamado, como un navegador.
+ORIGIN="${ORIGIN:-$(printf '%s' "$BASE" | sed -E 's#^(https?://[^/]+).*#\1#')}"
 
 fail() { echo "FALLO: $*" >&2; exit 1; }
 
@@ -48,13 +54,13 @@ echo "$BODY" | grep -q 'Aviso compat' || fail "el inbox no muestra el broadcast 
 status_of 200 "GET /notifications/me/unread-count" "$BASE/notifications/me/unread-count" -H "$COOKIE"
 echo "$BODY" | grep -q '"count":2' || fail "contador inesperado: $BODY"
 status_of 204 "POST /notifications/me/read-all" -X POST "$BASE/notifications/me/read-all" \
-  -H "$COOKIE" -H "X-CSRF-Token: $CSRF"
+  -H "$COOKIE" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN"
 status_of 200 "GET /notifications/me/unread-count (tras leer)" "$BASE/notifications/me/unread-count" -H "$COOKIE"
 echo "$BODY" | grep -q '"count":0' || fail "el contador no bajó a 0: $BODY"
 status_of 200 "GET /admin/messages" "$BASE/admin/messages" -H "$COOKIE"
 [ "$(echo "$BODY" | grep -o '"sourceService":"compat"' | wc -l)" = 2 ] || fail "el ledger no lista los 2 mensajes: $BODY"
 status_of 200 "GET /admin/templates" "$BASE/admin/templates" -H "$COOKIE"
 status_of 201 "POST /admin/templates (alta)" -X POST "$BASE/admin/templates" \
-  -H "$COOKIE" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+  -H "$COOKIE" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN" -H 'Content-Type: application/json' \
   -d '{"key":"compat-tpl","channel":"inbox","locale":"es","subject":"S","bodyText":"Hola {{n}}"}'
 echo "all compat checks passed"
