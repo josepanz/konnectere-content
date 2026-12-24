@@ -269,7 +269,7 @@ describe('API de usuario final (sesión + CSRF)', () => {
     expect((await api(t).get(`${P}/notifications/me`)).status).toBe(401);
     const unknown = await api(t)
       .get(`${P}/notifications/me`)
-      .set('Cookie', 'knx_sid=sid-inexistente-aaaaaa');
+      .set('Cookie', '__Host-knx_sid=sid-inexistente-aaaaaa');
     expect(unknown.status).toBe(401);
     expect((await api(t).get(`${P}/notifications/me/stream`)).status).toBe(401);
   });
@@ -304,7 +304,7 @@ describe('API de usuario final (sesión + CSRF)', () => {
     const id = list.body.items[0].id as string;
     const noCsrf = await api(t)
       .post(`${P}/notifications/me/${id}/read`)
-      .set('Cookie', `knx_sid=${SID}`);
+      .set('Cookie', `__Host-knx_sid=${SID}`);
     expect(noCsrf.status).toBe(403);
     expect((await mutate('post', `/notifications/me/${id}/read`)).status).toBe(204);
     expect((await get('/notifications/me?unread=true')).body.items).toHaveLength(2);
@@ -436,7 +436,7 @@ describe('API admin (permisos)', () => {
     const t = await boot();
     const res = await api(t)
       .post(`${P}/admin/templates`)
-      .set('Cookie', `knx_sid=${SID_ADMIN}`)
+      .set('Cookie', `__Host-knx_sid=${SID_ADMIN}`)
       .send(tpl);
     expect(res.status).toBe(403);
   });
@@ -873,20 +873,20 @@ describe('origen en mutaciones con sesión (CSRF)', () => {
     await readAll(t).set('Sec-Fetch-Site', 'same-site').expect(204);
   });
 
-  it('COOKIE_PREFIX=acme: lee acme_sid y __Host-acme_csrf; knx_* y la CSRF sin __Host- no sirven', async () => {
+  it('COOKIE_PREFIX=acme: lee __Host-acme_sid y __Host-acme_csrf; knx_* y la CSRF sin __Host- no sirven', async () => {
     const t = await boot({ extraEnv: { COOKIE_PREFIX: 'acme' } });
     const names = cookieNames({ prefix: 'acme', secure: true });
-    expect(names).toEqual({ session: 'acme_sid', csrf: '__Host-acme_csrf' });
+    expect(names).toEqual({ session: '__Host-acme_sid', csrf: '__Host-acme_csrf' });
     await api(t).get(`${P}/notifications/me`).set('Cookie', cookie(SID)).expect(401);
     await api(t).get(`${P}/notifications/me`).set('Cookie', cookie(SID, names)).expect(200);
     await readAll(t, cookie(SID, names)).set('Origin', TEST_ORIGIN).expect(204);
-    await readAll(t, cookie(SID, { session: 'acme_sid', csrf: 'acme_csrf' }))
+    await readAll(t, cookie(SID, { session: '__Host-acme_sid', csrf: 'acme_csrf' }))
       .set('Origin', TEST_ORIGIN)
       .expect(403);
     const docs = await api(t).get(`${P}/docs-json`).expect(200);
     expect(docs.body.components.securitySchemes.session).toMatchObject({
       in: 'cookie',
-      name: 'acme_sid',
+      name: '__Host-acme_sid',
     });
   });
 
