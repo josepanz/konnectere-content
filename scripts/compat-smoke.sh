@@ -13,9 +13,9 @@ SID="${SID:?SID requerido}"
 USER_ID="${COMPAT_USER:-compat-user}"
 CSRF="compat-csrf-token"
 PREFIX="${COOKIE_PREFIX:-knx}"
-# La cookie CSRF se llama `__Host-<prefijo>_csrf` con COOKIE_SECURE=true (bff-kit >= 1.15) y `<prefijo>_csrf` en http o
-# en versiones anteriores: se mandan las dos con el mismo valor (el BFF solo lee la que corresponde a su configuración).
-COOKIE="Cookie: ${PREFIX}_sid=${SID}; ${PREFIX}_csrf=${CSRF}; __Host-${PREFIX}_csrf=${CSRF}"
+# Con COOKIE_SECURE=true las cookies llevan `__Host-` (CSRF desde bff-kit 1.15, sesión desde 1.16) y en http o en
+# versiones anteriores no: se mandan las dos variantes con el mismo valor (el BFF solo lee la de su configuración).
+COOKIE="Cookie: ${PREFIX}_sid=${SID}; __Host-${PREFIX}_sid=${SID}; ${PREFIX}_csrf=${CSRF}; __Host-${PREFIX}_csrf=${CSRF}"
 # Las mutaciones con sesión validan el origen (bff-kit >= 1.15): se manda el del host llamado, como un navegador.
 ORIGIN="${ORIGIN:-$(printf '%s' "$BASE" | sed -E 's#^(https?://[^/]+).*#\1#')}"
 
