@@ -1,3 +1,9 @@
+## [1.12.0-next.1](https://github.com/josepanz/konnectere-content/compare/v1.11.0...v1.12.0-next.1) (2026-12-24)
+
+### Features
+
+* **cookies:** sesión __Host-<prefijo>_sid con bff-kit 1.16 ([458dc1a](https://github.com/josepanz/konnectere-content/commit/458dc1a92cbb141c536e63ab9a72ec8324c273ed))
+
 ## [1.12.0-beta.1](https://github.com/josepanz/konnectere-content/compare/v1.11.0...v1.12.0-beta.1) (2026-12-24)
 
 ### Features
