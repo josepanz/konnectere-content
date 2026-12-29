@@ -1,4 +1,4 @@
-# Plantilla Konnectere: build y push de imagen a ghcr.io/josepanz/<repo> (invocada desde release.yml).
+# Plantilla Konnectere: build y push de imagen a ghcr.io/konnectere/<repo> (invocada desde release.yml).
 name: Docker
 
 on:
