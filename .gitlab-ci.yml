@@ -37,7 +37,7 @@ cache:
 .setup:
   before_script:
     - corepack enable
-    - printf '@josepanz:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > "$HOME/.npmrc"
+    - printf '@konnectere:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > "$HOME/.npmrc"
     - pnpm install --frozen-lockfile
 
 lint:
@@ -167,7 +167,7 @@ docker:
         *) CHANNEL=beta ;;
       esac
     - |
-      # El Dockerfile instala paquetes privados de @josepanz: el token llega como secret de BuildKit (id npm_token).
+      # El Dockerfile instala paquetes privados de @konnectere: el token llega como secret de BuildKit (id npm_token).
       SECRET_ARGS=""
       [ -z "${NODE_AUTH_TOKEN:-}" ] || SECRET_ARGS="--secret id=npm_token,env=NODE_AUTH_TOKEN"
       TARGET_ARGS=""

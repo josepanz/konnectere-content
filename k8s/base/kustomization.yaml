@@ -17,5 +17,5 @@ labels:
     includeSelectors: true
 images:
   - name: konnectere-content
-    newName: ghcr.io/josepanz/konnectere-content
+    newName: ghcr.io/konnectere/konnectere-content
     newTag: 0.0.0
