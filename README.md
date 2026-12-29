@@ -1,7 +1,7 @@
 # konnectere-content
 
-[![CI](https://github.com/josepanz/konnectere-content/actions/workflows/ci.yml/badge.svg)](https://github.com/josepanz/konnectere-content/actions/workflows/ci.yml)
-[![Release](https://github.com/josepanz/konnectere-content/actions/workflows/release.yml/badge.svg)](https://github.com/josepanz/konnectere-content/actions/workflows/release.yml)
+[![CI](https://github.com/konnectere/konnectere-content/actions/workflows/ci.yml/badge.svg)](https://github.com/konnectere/konnectere-content/actions/workflows/ci.yml)
+[![Release](https://github.com/konnectere/konnectere-content/actions/workflows/release.yml/badge.svg)](https://github.com/konnectere/konnectere-content/actions/workflows/release.yml)
 ![node](https://img.shields.io/badge/node-%3E%3D24-339933)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
@@ -14,7 +14,7 @@ Servicio de **comunicaciones** y **centro de notificaciones** del ecosistema Kon
 
 NestJS 12 · Node 24 · TypeScript 7 · Prisma 7 (Postgres) · nodemailer · web-push · pino · Swagger.
 Prefijo global: `/api/content/v1` · puerto `3004` · errores `application/problem+json` · correlación `X-Request-Id`.
-Decisión de diseño: [ADR 0010](https://github.com/josepanz/konnectere-platform/blob/develop/docs/adr/0010-servicio-de-contenido-y-notificaciones.md).
+Decisión de diseño: [ADR 0010](https://github.com/konnectere/konnectere-platform/blob/develop/docs/adr/0010-servicio-de-contenido-y-notificaciones.md).
 
 > **Guía técnica completa** (endpoints, configuración, implementación, diagramas y troubleshooting): [`docs/guide/README.md`](./docs/guide/README.md).
 
@@ -191,8 +191,8 @@ curl -X POST http://localhost:3004/api/content/v1/internal/messages \
 Scripts: `pnpm lint` · `pnpm typecheck` · `pnpm test` (unit + e2e + cobertura ≥ 80 %) · `pnpm test:integration` (con
 `TEST_DATABASE_URL`, contra Postgres real) · `pnpm build` · `pnpm db:migrate`.
 
-Docker: dos targets ([ADR 0013](https://github.com/josepanz/konnectere-platform/blob/develop/docs/adr/0013-migraciones-como-job-e-imagen-minima.md)). `runtime` (por defecto) es la app, **sin** la CLI de Prisma y sin migrar al arrancar; `migrate` corre `prisma migrate deploy`.
-CI publica ambas (`ghcr.io/josepanz/konnectere-content` y `-migrate`, mismos tags); en k8s la migración es un Job
+Docker: dos targets ([ADR 0013](https://github.com/konnectere/konnectere-platform/blob/develop/docs/adr/0013-migraciones-como-job-e-imagen-minima.md)). `runtime` (por defecto) es la app, **sin** la CLI de Prisma y sin migrar al arrancar; `migrate` corre `prisma migrate deploy`.
+CI publica ambas (`ghcr.io/konnectere/konnectere-content` y `-migrate`, mismos tags); en k8s la migración es un Job
 (`k8s/components/migrate`) que `deploy.yml` espera antes del rollout.
 
 ```bash
@@ -229,7 +229,7 @@ alojado en un mismo proceso decide por su cuenta; el SDK es uno por proceso.
   cliente no mandó uno.
 
 Guía completa (variables, visor local con Jaeger, flujo de punta a punta):
-[konnectere-platform/docs/guide/observabilidad.md](https://github.com/josepanz/konnectere-platform/blob/develop/docs/guide/observabilidad.md).
+[konnectere-platform/docs/guide/observabilidad.md](https://github.com/konnectere/konnectere-platform/blob/develop/docs/guide/observabilidad.md).
 
 ## Seguridad
 
