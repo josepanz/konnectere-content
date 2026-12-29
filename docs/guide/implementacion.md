@@ -2,9 +2,9 @@
 
 Guía paso a paso: levantar en local, migrar, desplegar en Kubernetes, integrar productores por M2M y agregar un endpoint.
 
-Referencias: [ADR 0013](https://github.com/josepanz/konnectere-platform/blob/develop/docs/adr/0013-migraciones-como-job-e-imagen-minima.md),
-[ADR 0010 (servicio de contenido y notificaciones)](https://github.com/josepanz/konnectere-platform/blob/develop/docs/adr/0010-servicio-de-contenido-y-notificaciones.md),
-[ADR 0004 (sesión Redis, cookie, CSRF)](https://github.com/josepanz/konnectere-platform/blob/develop/docs/adr/0004-sesion-redis-cookie-csrf.md).
+Referencias: [ADR 0013](https://github.com/konnectere/konnectere-platform/blob/develop/docs/adr/0013-migraciones-como-job-e-imagen-minima.md),
+[ADR 0010 (servicio de contenido y notificaciones)](https://github.com/konnectere/konnectere-platform/blob/develop/docs/adr/0010-servicio-de-contenido-y-notificaciones.md),
+[ADR 0004 (sesión Redis, cookie, CSRF)](https://github.com/konnectere/konnectere-platform/blob/develop/docs/adr/0004-sesion-redis-cookie-csrf.md).
 
 ---
 
@@ -15,7 +15,7 @@ Referencias: [ADR 0013](https://github.com/josepanz/konnectere-platform/blob/dev
 | Node.js               | `>= 24`     | Runtime.                                               |
 | pnpm                  | `12.29.0`   | **Único gestor de paquetes.**                          |
 | Docker Desktop        | reciente    | Stack local (opcional).                                |
-| GitHub CLI (`gh`)     | autenticado | Token `read:packages` para `@josepanz/*`.              |
+| GitHub CLI (`gh`)     | autenticado | Token `read:packages` para `@konnectere/*`.            |
 | `konnectere-auth-bff` | corriendo   | Sesiones para `/admin`, `/notifications/me` y `/push`. |
 | `firebase-admin`      | opcional    | Sólo si se usa `PUSH_PROVIDERS=fcm` (ver build args).  |
 
@@ -97,7 +97,7 @@ Los e2e usan `test/support/app.ts` (sesiones de prueba con `session(...)` y cook
 
 ## 3. Migraciones (ADR 0013)
 
-- El runtime **no migra**. Las migraciones salen del target `migrate` (`prisma migrate deploy`), publicado como `ghcr.io/josepanz/konnectere-content-migrate`.
+- El runtime **no migra**. Las migraciones salen del target `migrate` (`prisma migrate deploy`), publicado como `ghcr.io/konnectere/konnectere-content-migrate`.
 - En Kubernetes, el Job `k8s/components/migrate` corre antes del Deployment. Si falla, el pipeline no toca el Deployment.
 - **Expandir/contraer**: el rollout convive versiones. Por ejemplo, agregar una columna nullable antes que la que la usa.
 - En tablas con mucho volumen (`message`, `notification`), crear índices con cuidado en producción. La migración `20261212051500_message_user_reference_idx` ya crea el índice para el filtro `reference` del ledger.
