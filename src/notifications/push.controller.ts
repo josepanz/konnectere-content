@@ -13,7 +13,13 @@ import {
 import { Logger } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SESSION_SECURITY_SCHEME } from '../common/swagger.js';
-import { CsrfGuard, CurrentSession, SessionGuard, type StoredSession } from '@konnectere/bff-kit';
+import {
+  AllowAnySession,
+  CsrfGuard,
+  CurrentSession,
+  SessionGuard,
+  type StoredSession,
+} from '@konnectere/bff-kit';
 import type { VapidPublicKey } from '@konnectere/contracts';
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -106,6 +112,8 @@ export const sessionHash = (sid: string): string =>
 @ApiTags('push')
 @Controller('push')
 @UseGuards(SessionGuard, CsrfGuard)
+// Solo la sesión: cada usuario opera sobre sus propias notificaciones (explícito desde bff-kit 2).
+@AllowAnySession()
 @ApiCookieAuth(SESSION_SECURITY_SCHEME)
 export class PushController {
   private readonly logger = new Logger(PushController.name);
