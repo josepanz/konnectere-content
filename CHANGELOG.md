@@ -1,3 +1,9 @@
+## [1.12.1-next.1](https://github.com/konnectere/konnectere-content/compare/v1.12.0...v1.12.1-next.1) (2026-12-31)
+
+### Bug Fixes
+
+* **notifications:** declara @AllowAnySession en las rutas de solo sesión ([d6b9b67](https://github.com/konnectere/konnectere-content/commit/d6b9b67fca8b010b2a85cd047734cf80269e178e))
+
 ## [1.12.1-beta.1](https://github.com/konnectere/konnectere-content/compare/v1.12.0...v1.12.1-beta.1) (2026-12-31)
 
 ### Bug Fixes
