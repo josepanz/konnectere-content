@@ -15,7 +15,13 @@ import {
 import { SkipThrottle } from '@nestjs/throttler';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SESSION_SECURITY_SCHEME } from '../common/swagger.js';
-import { CsrfGuard, CurrentSession, SessionGuard, type StoredSession } from '@konnectere/bff-kit';
+import {
+  AllowAnySession,
+  CsrfGuard,
+  CurrentSession,
+  SessionGuard,
+  type StoredSession,
+} from '@konnectere/bff-kit';
 import {
   NOTIFICATION_HEARTBEAT_MS,
   NOTIFICATION_STREAM_EVENTS,
@@ -38,6 +44,8 @@ const idParam = z.uuid();
 @ApiTags('notifications')
 @Controller('notifications/me')
 @UseGuards(SessionGuard, CsrfGuard)
+// Solo la sesión: cada usuario opera sobre sus propias notificaciones (explícito desde bff-kit 2).
+@AllowAnySession()
 @ApiCookieAuth(SESSION_SECURITY_SCHEME)
 export class MeNotificationsController {
   constructor(

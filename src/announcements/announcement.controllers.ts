@@ -15,6 +15,7 @@ import {
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SESSION_SECURITY_SCHEME } from '../common/swagger.js';
 import {
+  AllowAnySession,
   CsrfGuard,
   CurrentSession,
   PermissionsGuard,
@@ -147,6 +148,8 @@ export class AdminAnnouncementsController {
 @ApiTags('notifications')
 @Controller('notifications/me/announcements')
 @UseGuards(SessionGuard, CsrfGuard)
+// Solo la sesión: cada usuario opera sobre sus propias notificaciones (explícito desde bff-kit 2).
+@AllowAnySession()
 @ApiCookieAuth(SESSION_SECURITY_SCHEME)
 export class MeAnnouncementsController {
   constructor(
